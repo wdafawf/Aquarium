@@ -1,7 +1,7 @@
 /* YOUR AQUARIUM 手机版 Service Worker
  * 更新时把 VERSION 加一，安卓端下一次打开就会换新缓存。
  */
-const VERSION = 'aq-mobile-v1';
+const VERSION = 'aq-mobile-v2';
 
 const CORE = [
   './',
@@ -55,22 +55,35 @@ self.addEventListener('activate', event => {
   );
 });
 
+function put(req, res) {
+  if (res && res.ok) {
+    const copy = res.clone();
+    caches.open(VERSION).then(c => c.put(req, copy)).catch(() => {});
+  }
+  return res;
+}
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
+  // 页面导航：网络优先（保证一更新就能拿到新版本），失败再回缓存
+  if (req.mode === 'navigate') {
+    event.respondWith(
+      fetch(req).then(res => put(req, res)).catch(() =>
+        caches.match('./index.html').then(hit => hit || caches.match('./'))
+      )
+    );
+    return;
+  }
+
+  // 静态资源：缓存优先，后台补网
   event.respondWith(
     caches.match(req).then(hit => {
       if (hit) return hit;
-      return fetch(req).then(res => {
-        if (res && res.ok) {
-          const copy = res.clone();
-          caches.open(VERSION).then(c => c.put(req, copy)).catch(() => {});
-        }
-        return res;
-      }).catch(() => caches.match('./index.html'));
+      return fetch(req).then(res => put(req, res)).catch(() => caches.match('./index.html'));
     })
   );
 });

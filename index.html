@@ -3,8 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="icon" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#04121a">
+<script>
+/* 这段必须在 CSS 之前执行：不依赖 main.js，也能拿到手机布局 */
+(function () {
+  var d = document.documentElement;
+  var touch = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0 ||
+    (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  if (touch) d.className += ' is-touch';
+  d.setAttribute('data-build', 'm2');
+  function vh() {
+    var h = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 0;
+    if (h) d.style.setProperty('--vh', (h * 0.01) + 'px');
+  }
+  vh();
+  window.addEventListener('resize', vh);
+  window.addEventListener('orientationchange', function () { setTimeout(vh, 150); });
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', vh);
+})();
+</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -135,6 +154,8 @@
   <b>请横屏游玩</b>
   <span>横过来才是完整的鱼缸</span>
 </div>
+
+<div id="bootError" class="boot-error"></div>
 
 <div id="toasts"></div>
 <pre id="errorLog" style="display:none;position:fixed;left:0;top:0;z-index:999;color:#f66"></pre>
