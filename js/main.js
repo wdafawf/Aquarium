@@ -22,6 +22,7 @@
   let ringEl = null;              // 长按进度环
   let placePanel = null;          // 放置面板
   let lastPlaceX = 0.5;           // 最后一次放置的横向位置
+  let placingDrag = false;        // 手机上正在拖动放置
   let saveWarned = false;
   let cleaning = false, cleaningAt = 0;
   let feeding = false, feedNextAt = 0;
@@ -298,16 +299,16 @@
     el.id = 'placePanel';
     el.className = 'place-panel';
     el.innerHTML =
-      '<div class="pp-row pp-head"><b id="ppTitle">放置</b>' +
-        '<button class="pp-x" data-pp="cancel">取消</button></div>' +
-      '<div class="pp-row pp-layers">' +
-        '<button data-pplayer="0">后景</button>' +
-        '<button data-pplayer="1">中景</button>' +
-        '<button data-pplayer="2">前景</button></div>' +
-      '<div class="pp-row pp-size"><span>大小</span>' +
+      '<div class="pp-row pp-head"><b id="ppTitle">放置</b><b id="ppPct">100%</b>' +
+        '<button class="pp-x" data-pp="cancel">✕</button></div>' +
+      '<div class="pp-row pp-controls">' +
+        '<div class="pp-layers">' +
+          '<button data-pplayer="0">后景</button>' +
+          '<button data-pplayer="1">中景</button>' +
+          '<button data-pplayer="2">前景</button></div>' +
         '<input id="ppRange" type="range" min="0.8" max="2.4" step="0.05" value="1">' +
-        '<b id="ppPct">100%</b></div>' +
-      '<button class="pp-place" data-pp="place">放下</button>';
+        '<button class="pp-place" data-pp="place">放下</button>' +
+      '</div>';
     $('#stage').appendChild(el);
     placePanel = el;
 
@@ -325,6 +326,10 @@
         renderGhost(lastPlaceX * AQ.Render.W, 0);
         showPlacePanel(true);
       }
+    });
+
+    window.addEventListener('resize', () => {
+      if (el.classList.contains('on')) document.body.style.setProperty('--pp-h', el.offsetHeight + 'px');
     });
 
     el.querySelector('#ppRange').addEventListener('input', e => {
@@ -354,6 +359,9 @@
     r.step = String(C().PLANT_SCALE_STEP);
     r.value = String(placingScale);
     el.querySelector('#ppPct').textContent = Math.round(placingScale * 100) + '%';
+    requestAnimationFrame(() => {
+      document.body.style.setProperty('--pp-h', el.offsetHeight + 'px');
+    });
   }
 
   /* ------------------------------------------------------------------- 输入 */
@@ -361,6 +369,10 @@
     const tank = $('#tank');
 
     function endPress(e) {
+      if (placingDrag) {
+        placingDrag = false;
+        if (pendingPlantId || movingPlantUid) placePlant(lastPlaceX * AQ.Render.W, 0);
+      }
       if (press) {
         const pr = press;
         press = null;
@@ -391,7 +403,14 @@
       }
       if (AQ.UI.tool === 'plant' && (pendingPlantId || movingPlantUid)) {
         lastPlaceX = clamp(p.x / AQ.Render.W, 0.02, 0.98);
-        placePlant(p.x, p.y);
+        if (touch) {
+          // 手机上：按住拖动调整位置，松手才放下
+          placingDrag = true;
+          renderGhost(p.x, 0);
+          try { tank.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+        } else {
+          placePlant(p.x, p.y);
+        }
         return;
       }
 
@@ -468,7 +487,11 @@
     });
 
     tank.addEventListener('pointerup', endPress);
-    tank.addEventListener('pointercancel', endPress);
+    tank.addEventListener('pointercancel', () => {
+      placingDrag = false;
+      if (press) { clearTimeout(press.timer); press = null; removePressRing(); }
+      cleaning = false; feeding = false;
+    });
     tank.addEventListener('pointerleave', () => {
       if (press) { clearTimeout(press.timer); press = null; removePressRing(); }
       pointer.inside = false; cleaning = false; feeding = false;
@@ -818,6 +841,56 @@
     lastNight = document.body.classList.contains('night');
 
     try { bindTank(); } catch (err) { bootFail('输入绑定', err); }
+
+    // ---- 全屏 ----
+    const fsBtn = document.getElementById('btnFull');
+    function isFullscreen() {
+      return !!(document.fullscreenElement || document.webkitFullscreenElement);
+    }
+    function syncFsBtn() {
+      if (!fsBtn) return;
+      const on = isFullscreen();
+      fsBtn.textContent = on ? '⤡' : '⛶';
+      fsBtn.classList.toggle('on', on);
+      if (window.visualViewport) window.dispatchEvent(new Event('resize'));
+    }
+    function toggleFullscreen() {
+      const el = document.documentElement;
+      const p = isFullscreen()
+        ? (document.exitFullscreen ? document.exitFullscreen()
+          : document.webkitExitFullscreen ? document.webkitExitFullscreen() : null)
+        : (el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' })
+          : el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null);
+      if (!p) {
+        AQ.UI.toast('这个浏览器不支持自动全屏，可以点右上角菜单 →「添加到主屏幕」', 'warn');
+        return;
+      }
+      Promise.resolve(p).then(() => {
+        if (screen.orientation) {
+          if (isFullscreen() && screen.orientation.lock) {
+            screen.orientation.lock('landscape').catch(() => {});
+          } else if (screen.orientation.unlock) {
+            try { screen.orientation.unlock(); } catch (e) { /* ignore */ }
+          }
+        }
+        setTimeout(syncFsBtn, 250);
+      }).catch(() => {
+        AQ.UI.toast('全屏被浏览器拦下了，点右上角菜单 →「添加到主屏幕」也可以', 'warn');
+      });
+    }
+    if (fsBtn) fsBtn.addEventListener('click', toggleFullscreen);
+    document.addEventListener('fullscreenchange', syncFsBtn);
+    document.addEventListener('webkitfullscreenchange', syncFsBtn);
+    syncFsBtn();
+
+    if (isCoarse) {
+      try {
+        if (!sessionStorage.getItem('aq-fs-tip')) {
+          sessionStorage.setItem('aq-fs-tip', '1');
+          setTimeout(() => AQ.UI.toast('点右上角 <b>⛶</b> 可以全屏，隐藏浏览器地址栏', 'ok'), 6000);
+        }
+      } catch (e) { /* ignore */ }
+    }
 
     if (adv.ticks > 0 && adv.offline) {
       const sum = AQ.Sim.summary(state);

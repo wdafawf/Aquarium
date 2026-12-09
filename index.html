@@ -13,7 +13,7 @@
   var touch = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0 ||
     (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   if (touch) d.className += ' is-touch';
-  d.setAttribute('data-build', 'm2');
+  d.setAttribute('data-build', 'm3');
   function vh() {
     var h = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 0;
     if (h) d.style.setProperty('--vh', (h * 0.01) + 'px');
@@ -49,6 +49,7 @@
       <div class="pill" title="鱼的数量">
         <span class="ico">🐟</span><b id="fishVal">0</b>
       </div>
+      <button class="ic-btn" id="btnFull" title="全屏">⛶</button>
       <button class="ic-btn snd" id="btnSound" title="声音开 / 关（M）">
         <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
       </button>

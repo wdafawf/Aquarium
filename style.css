@@ -1197,8 +1197,8 @@ html.is-touch .fish-card { display: none !important; }
 html.is-touch .place-chip { display: none !important; }
 html.is-touch .hint { font-size: 10px; bottom: 4px; opacity: .5; }
 
-html.is-touch .shop.drawer { width: min(430px, 94vw); }
-html.is-touch .modal-card { width: min(620px, 94vw); }
+html.is-touch #shop { width: min(400px, 84vw); overscroll-behavior: contain; }
+html.is-touch .modal-card { width: min(620px, 92vw); max-height: 76vh; overscroll-behavior: contain; }
 html.is-touch .tabs button { height: 38px; font-size: 12px; }
 html.is-touch .buy { min-width: 68px; height: 40px; }
 html.is-touch .modal-actions { flex-wrap: wrap; }
@@ -1262,7 +1262,7 @@ html.is-touch .modal-actions .btn { height: 44px; padding: 0 14px; font-size: 13
   margin: 0; border-radius: 18px 18px 0 0;
   transform: translateY(102%);
   transition: transform .26s cubic-bezier(.2, .9, .3, 1);
-  max-height: 72vh; overflow: auto;
+  max-height: 64vh; overflow: auto; overscroll-behavior: contain;
   padding-bottom: calc(12px + env(safe-area-inset-bottom));
 }
 .modal.sheet.on .modal-card { transform: translateY(0); }
@@ -1284,49 +1284,58 @@ html.is-touch .modal-actions .btn { height: 44px; padding: 0 14px; font-size: 13
 .sheet-actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 6px; }
 .sheet-actions .btn { height: 46px; padding: 0 6px; font-size: 13px; }
 
-/* 放置面板 */
-body.placing #stage { padding-bottom: 182px; }
+/* 放置面板：底部一条，不再遮住鱼缸 */
+body.placing #toolbar { display: none; }
 body.placing #toasts { opacity: 0; pointer-events: none; transform: translateY(10px); }
+body.placing #stage { padding-bottom: calc(var(--pp-h, 96px) + env(safe-area-inset-bottom)); }
 
 .place-panel {
-  position: fixed; left: 0; right: 0;
-  bottom: calc(58px + env(safe-area-inset-bottom));
+  position: fixed; left: 0; right: 0; bottom: 0;
   z-index: 150; display: none; flex-direction: column; gap: 6px;
   padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
-  background: rgba(6, 20, 28, .96);
+  background: rgba(6, 20, 28, .97);
   border-top: 1px solid rgba(111, 227, 255, .28);
+  border-radius: 14px 14px 0 0;
   box-shadow: 0 -12px 30px rgba(0, 0, 0, .45);
   backdrop-filter: blur(12px);
 }
 .place-panel.on { display: flex; }
 .pp-row { display: flex; align-items: center; gap: 8px; }
-.pp-head { justify-content: space-between; }
-.pp-head b { font-size: 13px; color: var(--ink); }
-.pp-x {
-  height: 32px; padding: 0 12px; border-radius: 8px;
-  border: 1px solid rgba(255, 123, 114, .35); background: rgba(60, 20, 20, .5);
-  color: #ffb0a9; font-size: 12px;
+.pp-head { justify-content: flex-start; }
+.pp-head #ppTitle { font-size: 13px; color: var(--ink); }
+.pp-head #ppPct {
+  margin-left: auto; font-size: 12px; color: var(--gold);
+  font-variant-numeric: tabular-nums;
 }
-.pp-layers { gap: 6px; }
+.pp-x {
+  width: 34px; height: 30px; padding: 0; border-radius: 8px;
+  border: 1px solid rgba(255, 123, 114, .35); background: rgba(60, 20, 20, .5);
+  color: #ffb0a9; font-size: 13px; line-height: 1;
+}
+.pp-controls { gap: 8px; }
+.pp-layers { display: flex; gap: 4px; flex: 0 0 auto; }
 .pp-layers button {
-  flex: 1; height: 36px; border-radius: 10px;
+  width: 58px; height: 36px; padding: 0; border-radius: 9px;
   border: 1px solid rgba(126, 205, 240, .18);
-  background: rgba(10, 30, 42, .7); color: var(--muted); font-size: 13px;
+  background: rgba(10, 30, 42, .7); color: var(--muted); font-size: 12px;
 }
 .pp-layers button.on {
   border-color: rgba(255, 207, 107, .7);
   color: var(--gold); background: rgba(255, 207, 107, .12);
 }
-.pp-size span { font-size: 11px; color: var(--muted); flex: 0 0 auto; }
-.pp-size input[type="range"] { flex: 1; height: 34px; accent-color: #ffcf6b; }
-.pp-size b { width: 52px; text-align: right; font-size: 12px; color: var(--gold); }
+#ppRange { flex: 1; min-width: 70px; height: 34px; accent-color: #ffcf6b; }
 .pp-place {
-  height: 42px; border-radius: 12px;
+  flex: 0 0 auto; width: 82px; height: 40px; border-radius: 10px;
   border: 1px solid rgba(111, 227, 255, .5);
   background: linear-gradient(180deg, rgba(111, 227, 255, .26), rgba(111, 227, 255, .1));
-  color: #eaffff; font-size: 15px; letter-spacing: 2px;
+  color: #eaffff; font-size: 14px; letter-spacing: 1px;
 }
-
+@media (max-width: 700px) {
+  .pp-layers button { width: 48px; font-size: 11px; }
+  .pp-place { width: 68px; font-size: 13px; }
+}
+html:fullscreen, html:-webkit-full-screen { background: #04121a; }
+.ic-btn.on { border-color: rgba(255, 207, 107, .6); color: var(--gold); }
 
 /* ============================================================== 水草布置 */
 .ghost-plant {
