@@ -785,7 +785,7 @@
     if (document.getElementById('rot')) return;
     const rot = document.createElement('div');
     rot.id = 'rot';
-    ['app', 'shop', 'scrim', 'modal', 'toasts'].forEach(function (id) {
+    ['startSplash', 'app', 'shop', 'scrim', 'modal', 'toasts'].forEach(function (id) {
       const el = document.getElementById(id);
       if (el) rot.appendChild(el);
     });
@@ -1120,7 +1120,7 @@
     window.addEventListener('pagehide', save);
     setInterval(save, 5000);
 
-    window.__AQ = { state, save, tick };
+    window.__AQ = { state, save, tick, build: 'm5' };
 
     // ?diag=1：屏幕上显示设备 / 音频 / 布局诊断信息（排查真机问题用）
     if (/[?&]diag=1/.test(location.search)) {
