@@ -43,9 +43,8 @@
 
   R.resize = function () {
     if (!R.tank) return;
-    const r = R.tank.getBoundingClientRect();
-    R.W = Math.max(1, r.width);
-    R.H = Math.max(1, r.height);
+    R.W = Math.max(1, R.tank.offsetWidth || R.tank.clientWidth || 1);
+    R.H = Math.max(1, R.tank.offsetHeight || R.tank.clientHeight || 1);
     R.dpr = Math.min(2, window.devicePixelRatio || 1);
     R.fx.width = Math.round(R.W * R.dpr);
     R.fx.height = Math.round(R.H * R.dpr);
@@ -287,14 +286,15 @@
   /* 点到某株水草了吗（右键菜单用） */
   R.hitPlant = function (px, py) {
     if (!R.state) return null;
-    const sr = R.tank.getBoundingClientRect();
-    const cx = px + sr.left, cy = py + sr.top;
     let best = null;
     R.plantEls.forEach((rec, uid) => {
-      const r = rec.el.getBoundingClientRect();
-      if (cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom) {
-        const z = Number(rec.el.style.zIndex) || 0;
-        if (!best || z > best.z) best = { z, uid };   // 叠在一起时取最靠前的那株
+      const el = rec.el;
+      const w = el.offsetWidth, h = el.offsetHeight;
+      const left = el.offsetLeft - w / 2;
+      const top = el.offsetTop - h;
+      if (px >= left && px <= left + w && py >= top && py <= top + h) {
+        const z = Number(el.style.zIndex) || 0;
+        if (!best || z > best.z) best = { z, uid };
       }
     });
     return best ? (R.state.plants.find(p => p.uid === best.uid) || null) : null;

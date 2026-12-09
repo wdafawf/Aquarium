@@ -57,7 +57,15 @@
 
   /* ------------------------------------------------------------------- 工具 */
   function scenePoint(e) {
-    const r = $('#scene').getBoundingClientRect();
+    const scene = $('#scene');
+    const w = scene.offsetWidth || 1;
+    const h = scene.offsetHeight || 1;
+    if (document.documentElement.classList.contains('force-landscape')) {
+      const vw = document.documentElement.clientWidth;
+      const vh = document.documentElement.clientHeight;
+      return { x: w / 2 + (e.clientY - vh / 2), y: h / 2 - (e.clientX - vw / 2) };
+    }
+    const r = scene.getBoundingClientRect();
     return { x: e.clientX - r.left, y: e.clientY - r.top };
   }
   function stagePoint(cx, cy) {
@@ -773,6 +781,17 @@
     } catch (e) { /* ignore */ }
   }
 
+  function wrapRot() {
+    if (document.getElementById('rot')) return;
+    const rot = document.createElement('div');
+    rot.id = 'rot';
+    ['app', 'shop', 'scrim', 'modal', 'toasts'].forEach(function (id) {
+      const el = document.getElementById(id);
+      if (el) rot.appendChild(el);
+    });
+    document.body.insertBefore(rot, document.body.firstChild);
+  }
+
   function boot() {
     // 页面内错误收集（方便无头浏览器检查）
     window.addEventListener('error', e => {
@@ -842,46 +861,100 @@
 
     try { bindTank(); } catch (err) { bootFail('输入绑定', err); }
 
-    // ---- 全屏 ----
+    // ---- 全屏 / 强制横屏 / 启动页 ----
+    wrapRot();
     const fsBtn = document.getElementById('btnFull');
+    const rootEl = document.documentElement;
+    const splash = document.getElementById('startSplash');
+    const btnStart = document.getElementById('btnStart');
+    const standalone = window.matchMedia('(display-mode: standalone)').matches ||
+      window.navigator.standalone === true;
+
     function isFullscreen() {
       return !!(document.fullscreenElement || document.webkitFullscreenElement);
+    }
+    function fsRequest() {
+      const el = rootEl;
+      const fn = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+      if (!fn) return Promise.reject(new Error('no-fullscreen-api'));
+      try { return Promise.resolve(fn.call(el)); } catch (e) { return Promise.reject(e); }
+    }
+    function lockLandscape() {
+      if (screen.orientation && screen.orientation.lock) {
+        try { screen.orientation.lock('landscape').catch(function () {}); } catch (e) { /* ignore */ }
+      }
     }
     function syncFsBtn() {
       if (!fsBtn) return;
       const on = isFullscreen();
       fsBtn.textContent = on ? '⤡' : '⛶';
       fsBtn.classList.toggle('on', on);
-      if (window.visualViewport) window.dispatchEvent(new Event('resize'));
     }
+    // 竖屏且拿不到全屏 → 用 CSS 旋转 90° 强制横屏
+    function syncOrientation() {
+      const portrait = document.documentElement.clientHeight > document.documentElement.clientWidth;
+      const force = isCoarse && portrait && !isFullscreen();
+      rootEl.classList.toggle('force-landscape', force);
+      syncFsBtn();
+      if (AQ.Render && AQ.Render.resize) AQ.Render.resize();
+    }
+
+    function startGame(ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      const btn = ev && ev.target && ev.target.closest ? ev.target.closest('button') : null;
+      if (btn) btn.disabled = true;
+      if (splash) splash.classList.add('off');
+      try { AQ.Audio.ensure(); AQ.Audio.startMusic(); } catch (e) { /* ignore */ }
+      const go = function () {
+        syncOrientation();
+        setTimeout(syncOrientation, 350);
+        if (isCoarse && !isFullscreen()) {
+          AQ.UI.toast('拿横手机就能玩；点右上角 <b>⛶</b> 可再试一次全屏', 'ok');
+        }
+      };
+      if (isCoarse && !isFullscreen() && !standalone) {
+        fsRequest().then(function () {
+          lockLandscape();
+          setTimeout(go, 300);
+        }).catch(function () { go(); });
+      } else {
+        go();
+      }
+    }
+
     function toggleFullscreen() {
-      const el = document.documentElement;
-      const p = isFullscreen()
-        ? (document.exitFullscreen ? document.exitFullscreen()
-          : document.webkitExitFullscreen ? document.webkitExitFullscreen() : null)
-        : (el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' })
-          : el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null);
-      if (!p) {
-        AQ.UI.toast('这个浏览器不支持自动全屏，可以点右上角菜单 →「添加到主屏幕」', 'warn');
+      if (isFullscreen()) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) { try { exit.call(document); } catch (e) {} }
+        setTimeout(syncOrientation, 300);
         return;
       }
-      Promise.resolve(p).then(() => {
-        if (screen.orientation) {
-          if (isFullscreen() && screen.orientation.lock) {
-            screen.orientation.lock('landscape').catch(() => {});
-          } else if (screen.orientation.unlock) {
-            try { screen.orientation.unlock(); } catch (e) { /* ignore */ }
-          }
+      fsRequest().then(function () {
+        lockLandscape();
+        setTimeout(syncOrientation, 350);
+        if (isCoarse) AQ.UI.toast('已全屏，拿横手机即可', 'ok');
+      }).catch(function () {
+        if (isCoarse) {
+          syncOrientation();
+          AQ.UI.toast('微信等内置浏览器禁用了全屏：已帮你强制横屏，把手机横过来即可', 'warn');
+        } else {
+          AQ.UI.toast('这个浏览器不支持全屏', 'warn');
         }
-        setTimeout(syncFsBtn, 250);
-      }).catch(() => {
-        AQ.UI.toast('全屏被浏览器拦下了，点右上角菜单 →「添加到主屏幕」也可以', 'warn');
       });
     }
+
     if (fsBtn) fsBtn.addEventListener('click', toggleFullscreen);
-    document.addEventListener('fullscreenchange', syncFsBtn);
-    document.addEventListener('webkitfullscreenchange', syncFsBtn);
-    syncFsBtn();
+    if (btnStart) btnStart.addEventListener('click', startGame);
+    document.addEventListener('fullscreenchange', function () { syncFsBtn(); syncOrientation(); });
+    document.addEventListener('webkitfullscreenchange', function () { syncFsBtn(); syncOrientation(); });
+    window.addEventListener('resize', syncOrientation);
+    window.addEventListener('orientationchange', function () { setTimeout(syncOrientation, 300); });
+
+    if (splash) {
+      if (!isCoarse || standalone) splash.classList.add('off');
+      else if (!sessionStorage.getItem('aq-entered')) splash.classList.remove('off');
+    }
+    syncOrientation();
 
     if (isCoarse) {
       try {

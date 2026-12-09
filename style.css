@@ -1088,6 +1088,40 @@ html.is-touch .clock {
 }
 
 
+
+/* ============================================================== 旋转容器 / 启动页 */
+#rot { position: fixed; inset: 0; }
+html.force-landscape { background: #04121a; }
+html.force-landscape #app { height: 100%; }
+html.force-landscape #rot {
+  inset: auto;
+  left: 50%; top: 50%;
+  width: calc(var(--vh, 1vh) * 100);
+  height: calc(var(--vw, 1vw) * 100);
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
+}
+
+.start-splash {
+  position: fixed; inset: 0; z-index: 600;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; padding: 24px;
+  background:
+    radial-gradient(90% 60% at 50% 0%, rgba(30, 110, 140, .55), rgba(3, 12, 18, .96) 70%),
+    #04121a;
+  transition: opacity .35s;
+}
+.start-splash.off { opacity: 0; pointer-events: none; }
+.ss-logo { font-size: 22px; letter-spacing: 5px; color: var(--ink); font-weight: 700; }
+.ss-sub { font-size: 12px; letter-spacing: 3px; color: var(--muted); }
+.ss-btn {
+  margin-top: 10px; width: min(300px, 72vw); height: 56px; border-radius: 16px;
+  border: 1px solid rgba(111, 227, 255, .6);
+  background: linear-gradient(180deg, rgba(111, 227, 255, .3), rgba(111, 227, 255, .1));
+  color: #eaffff; font-size: 17px; letter-spacing: 4px;
+}
+.ss-tip { font-size: 11px; color: var(--dim); max-width: 280px; text-align: center; line-height: 1.6; }
+
 /* ============================================================== 启动失败提示 */
 .boot-error {
   position: fixed; left: 8px; right: 8px; bottom: 8px;
@@ -1203,40 +1237,6 @@ html.is-touch .tabs button { height: 38px; font-size: 12px; }
 html.is-touch .buy { min-width: 68px; height: 40px; }
 html.is-touch .modal-actions { flex-wrap: wrap; }
 html.is-touch .modal-actions .btn { height: 44px; padding: 0 14px; font-size: 13px; }
-
-/* 竖屏提示 */
-.rotate-hint {
-  position: fixed; inset: 0; z-index: 400;
-  display: none; align-items: center; justify-content: center; flex-direction: column;
-  gap: 16px; background: rgba(3, 11, 17, .96); color: var(--ink);
-  text-align: center; padding: 24px;
-}
-@media (orientation: portrait) and (pointer: coarse) {
-  .rotate-hint { display: flex; }
-}
-@media (orientation: portrait) {
-  html.is-touch .rotate-hint { display: flex; }
-}
-.rotate-hint .ph {
-  width: 62px; height: 108px; border: 2px solid rgba(111, 227, 255, .6);
-  border-radius: 14px; position: relative;
-  box-shadow: 0 0 26px rgba(111, 227, 255, .25);
-  animation: rotatePhone 2.6s ease-in-out infinite;
-}
-.rotate-hint .ph::before {
-  content: ''; position: absolute; left: 50%; top: 8px; width: 18px; height: 3px;
-  border-radius: 2px; background: rgba(111, 227, 255, .5); transform: translateX(-50%);
-}
-.rotate-hint .ph i {
-  position: absolute; left: 50%; bottom: 9px; width: 7px; height: 7px;
-  border-radius: 50%; background: var(--gold); transform: translateX(-50%);
-}
-@keyframes rotatePhone {
-  0%, 30% { transform: rotate(0); }
-  60%, 100% { transform: rotate(-90deg); }
-}
-.rotate-hint b { font-size: 18px; letter-spacing: 2px; }
-.rotate-hint span { font-size: 12px; color: var(--muted); }
 
 /* 长按进度环 */
 .press-ring {

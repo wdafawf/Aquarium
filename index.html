@@ -13,10 +13,13 @@
   var touch = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0 ||
     (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   if (touch) d.className += ' is-touch';
-  d.setAttribute('data-build', 'm3');
+  d.setAttribute('data-build', 'm4');
   function vh() {
-    var h = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 0;
+    var vv = window.visualViewport;
+    var h = (vv && vv.height) || window.innerHeight || 0;
+    var w = (vv && vv.width) || window.innerWidth || 0;
     if (h) d.style.setProperty('--vh', (h * 0.01) + 'px');
+    if (w) d.style.setProperty('--vw', (w * 0.01) + 'px');
   }
   vh();
   window.addEventListener('resize', vh);
@@ -150,10 +153,11 @@
   </div>
 </div>
 
-<div id="rotateHint" class="rotate-hint">
-  <div class="ph"><i></i></div>
-  <b>请横屏游玩</b>
-  <span>横过来才是完整的鱼缸</span>
+<div id="startSplash" class="start-splash">
+  <div class="ss-logo">YOUR AQUARIUM</div>
+  <div class="ss-sub">横屏 · 全屏 · 鱼缸</div>
+  <button id="btnStart" class="ss-btn">进入鱼缸</button>
+  <div class="ss-tip">全屏没生效也没关系：拿横过来就能玩</div>
 </div>
 
 <div id="bootError" class="boot-error"></div>
