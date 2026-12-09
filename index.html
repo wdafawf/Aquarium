@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#04121a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>YOUR AQUARIUM · 鱼缸（手机版）</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <header id="hud">
+    <div class="brand"><span class="logo"></span>YOUR AQUARIUM <span class="ver">5.0</span></div>
+    <div class="hud-right">
+      <div class="pill coins" title="金币">
+        <span class="ico">◈</span><b id="coinVal">0</b>
+        <span class="rate" id="incRate">+0/分</span>
+      </div>
+      <div class="pill water" title="水质">
+        <span class="ico">💧</span>
+        <div class="bar"><i id="waterBar"></i></div>
+        <b id="waterVal">100</b>
+      </div>
+      <div class="pill" title="鱼的数量">
+        <span class="ico">🐟</span><b id="fishVal">0</b>
+      </div>
+      <button class="ic-btn snd" id="btnSound" title="声音开 / 关（M）">
+        <span class="bars" aria-hidden="true"><i></i><i></i><i></i></span>
+      </button>
+      <button class="ic-btn" id="btnCollection" title="图鉴">▤</button>
+      <button class="ic-btn" id="btnHelp" title="怎么玩">?</button>
+    </div>
+    <div class="pill daynight clock" id="dnPill" title="游戏内时间">
+      <span id="dnIcon">☀</span>
+      <b id="clockTime">08:00</b>
+      <span id="dnLabel">白天</span>
+    </div>
+  </header>
+
+  <main id="stage">
+    <div id="tank" data-tool="feed">
+      <canvas id="bg"></canvas>
+      <div class="water-tint"></div>
+      <div class="depth-shade"></div>
+      <div class="surface-glow"></div>
+      <div class="caustics"></div>
+      <div class="substrate"></div>
+      <canvas id="fx"></canvas>
+      <div id="scene"></div>
+      <div class="vignette"></div>
+      <div class="night-veil"></div>
+      <div class="wash" id="wash"></div>
+      <div class="glass-edge"></div>
+      <div class="hint" id="hint">点击鱼缸撒鱼粮 · 点鱼直接喂 · 右键鱼可以放归</div>
+    </div>
+    <div class="place-chip" id="placeChip"></div>
+    <div id="fishCard" class="fish-card"></div>
+  </main>
+
+  <footer id="toolbar">
+    <div class="tools">
+      <button class="tool" data-tool="feed" data-tier="basic">
+        <span class="dot" style="--c:#b98a4e"></span>
+        <span class="t-name">普通鱼粮</span>
+        <b class="t-count" id="cnt_basic">0</b>
+        <kbd>1</kbd>
+      </button>
+      <button class="tool" data-tool="feed" data-tier="premium">
+        <span class="dot" style="--c:#ffcf6b"></span>
+        <span class="t-name">高级鱼粮</span>
+        <b class="t-count" id="cnt_premium">0</b>
+        <kbd>2</kbd>
+      </button>
+      <button class="tool" data-tool="feed" data-tier="special">
+        <span class="dot" style="--c:#ff8fb1"></span>
+        <span class="t-name">特殊鱼粮</span>
+        <b class="t-count" id="cnt_special">0</b>
+        <kbd>3</kbd>
+      </button>
+    </div>
+    <div class="sep"></div>
+    <button class="tool" data-tool="clean">
+      <span class="t-ico">✧</span><span class="t-name">清洁</span><kbd>C</kbd>
+    </button>
+    <button class="tool" id="btnWater">
+      <span class="t-ico">💧</span><span class="t-name">换水</span><b class="cost">◈15</b>
+    </button>
+    <button class="tool" id="btnOrders">
+      <span class="t-ico">📜</span><span class="t-name">订单</span><b class="t-badge" id="orderBadge">0</b>
+    </button>
+    <button class="tool" id="btnBreed">
+      <span class="t-ico">🥚</span><span class="t-name">繁殖</span><b class="t-badge" id="eggBadge">0</b>
+    </button>
+    <div class="grow"></div>
+    <button class="tool primary" id="btnShop">
+      <span class="t-ico">▤</span><span class="t-name">商店</span>
+    </button>
+  </footer>
+</div>
+
+<aside id="shop" class="drawer">
+  <div class="drawer-head">
+    <h2>商店</h2>
+    <button class="x" id="shopClose">✕</button>
+  </div>
+  <nav class="tabs" id="shopTabs">
+    <button data-tab="fish" class="on">鱼</button>
+    <button data-tab="plant">水草</button>
+    <button data-tab="food">鱼粮</button>
+    <button data-tab="item">道具</button>
+  </nav>
+  <div class="drawer-body" id="shopBody"></div>
+</aside>
+
+<div id="scrim"></div>
+
+<div id="modal" class="modal">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3 id="modalTitle"></h3>
+      <button class="x" data-close>✕</button>
+    </div>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<div id="rotateHint" class="rotate-hint">
+  <div class="ph"><i></i></div>
+  <b>请横屏游玩</b>
+  <span>横过来才是完整的鱼缸</span>
+</div>
+
+<div id="toasts"></div>
+<pre id="errorLog" style="display:none;position:fixed;left:0;top:0;z-index:999;color:#f66"></pre>
+
+<script src="js/data.js"></script>
+<script src="js/state.js"></script>
+<script src="js/render.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/ui2.js"></script>
+<script src="js/main.js"></script>
+<script>
+if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("./sw.js").catch(function () {});
+  });
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,76 @@
+/* YOUR AQUARIUM 手机版 Service Worker
+ * 更新时把 VERSION 加一，安卓端下一次打开就会换新缓存。
+ */
+const VERSION = 'aq-mobile-v1';
+
+const CORE = [
+  './',
+  './index.html',
+  './style.css',
+  './manifest.webmanifest',
+  './js/data.js',
+  './js/state.js',
+  './js/render.js',
+  './js/audio.js',
+  './js/ui.js',
+  './js/ui2.js',
+  './js/main.js',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './assets/species/fish1.webp',
+  './assets/species/fish2.webp',
+  './assets/species/fish3.webp',
+  './assets/species/fish4.webp',
+  './assets/species/fish5.webp',
+  './assets/species/fish6.webp',
+  './assets/species/fish7.webp',
+  './assets/species/fish8.webp',
+  './assets/species/fish9.webp',
+  './assets/plants/plant1.webp',
+  './assets/plants/plant2.webp',
+  './assets/plants/plant3.webp',
+  './assets/plants/plant4.webp',
+  './assets/plants/plant5.webp',
+  './assets/plants/plant6.webp',
+  './assets/plants/plant7.webp',
+  './assets/plants/plant8.webp',
+  './assets/plants/plant9.webp',
+  './assets/plants/plant10.webp'
+];
+
+self.addEventListener('install', event => {
+  event.waitUntil(
+    caches.open(VERSION)
+      .then(cache => cache.addAll(CORE))
+      .then(() => self.skipWaiting())
+      .catch(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener('activate', event => {
+  event.waitUntil(
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== location.origin) return;
+
+  event.respondWith(
+    caches.match(req).then(hit => {
+      if (hit) return hit;
+      return fetch(req).then(res => {
+        if (res && res.ok) {
+          const copy = res.clone();
+          caches.open(VERSION).then(c => c.put(req, copy)).catch(() => {});
+        }
+        return res;
+      }).catch(() => caches.match('./index.html'));
+    })
+  );
+});
