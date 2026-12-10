@@ -243,15 +243,27 @@
       R.ghost = el;
     }
     const img = R.ghost.firstChild;
-    const L = AQ.PLANT_LAYERS[clamp(layer, 0, 2)];
-    const ar = R.aspect['plant:' + plantId] || 1.6;
-    const w = C().PLANT_BASE_W * L.scale * scale;
+    R._ghost = { plantId: plantId, xa: xa, layer: layer, scale: scale };
+
+    const apply = function () {
+      const g = R._ghost;
+      if (!g || g.plantId !== plantId) return;
+      const L2 = AQ.PLANT_LAYERS[clamp(g.layer, 0, 2)];
+      const ar = R.aspect['plant:' + g.plantId] || 1.6;
+      const w = C().PLANT_BASE_W * L2.scale * g.scale * (R.k || 1);
+      img.style.width = w + 'px';
+      img.style.height = (w / ar) + 'px';
+      R.ghost.style.left = (clamp(g.xa, 0.02, 0.98) * R.W) + 'px';
+      R.ghost.style.top = (R.H * L2.baseline) + 'px';
+      R.ghost.style.zIndex = String(L2.z + 4);
+    };
+
+    img.onload = function () {
+      R.aspect['plant:' + plantId] = img.naturalWidth / Math.max(1, img.naturalHeight);
+      apply();
+    };
     img.src = 'assets/plants/' + def.file;
-    img.style.width = w + 'px';
-    img.style.height = (w / ar) + 'px';
-    R.ghost.style.left = (clamp(xa, 0.02, 0.98) * R.W) + 'px';
-    R.ghost.style.top = (R.H * L.baseline) + 'px';
-    R.ghost.style.zIndex = String(L.z + 4);
+    apply();
     R.ghost.classList.add('on');
     R.showBands();
     R.setBand(layer);
@@ -433,31 +445,40 @@
         * moodFactor * boost
         * (f.hunger < 25 ? 0.55 : 1) * (s.water < 35 ? 0.7 : 1);
 
-      let dx, dy, speed;
-      if (f.mood <= 1) {
-        dx = 0; dy = R.H * 0.9 - p.y; speed = 6;
+      let dx, dy, speed, wanderMode = false;
+      const sinking = f.mood <= 1 || f.hunger <= 0;
+      if (sinking) {
+        dx = 0; dy = R.H * 0.9 - p.y; speed = 48;
       } else if (tgt) {
         dx = tgt.x - p.x; dy = tgt.y - p.y;
         speed = baseSpeed * (1 + (1 - clamp(f.hunger / 100, 0, 1)) * 0.9);
       } else {
         if (!f._wander || now > f._wanderUntil) {
-          f._wander = { x: rnd(0.08, 0.92) * R.W, y: rnd(0.14, 0.86) * R.H };
-          f._wanderUntil = now + rnd(3500, 9000);
+          // 优先游向离当前更远的那一半，保证全缸都能去
+          const ty = f.y > 0.5 ? rnd(0.06, 0.40) : rnd(0.60, 0.94);
+          f._wander = { x: rnd(0.05, 0.95) * R.W, y: ty * R.H };
+          f._wanderUntil = now + 30000;
         }
         dx = f._wander.x - p.x; dy = f._wander.y - p.y;
-        speed = baseSpeed * 0.62;
-        if (Math.hypot(dx, dy) < 30) { f._wanderUntil = 0; }
+        speed = baseSpeed * 0.82;
+        wanderMode = true;
+        if (Math.hypot(dx, dy) < 30) {
+          f._wander = null;
+          f._wanderUntil = now + rnd(600, 2600);
+        }
       }
 
       const len = Math.hypot(dx, dy) || 1;
       const desVx = (dx / len) * speed;
-      const desVy = (dy / len) * speed * 0.55;   // 垂直方向慢一点，像鱼
+      const desVy = sinking
+        ? speed * 1.1
+        : (wanderMode ? Math.sign(dy) * Math.min(speed * 0.85, Math.abs(dy) * 2.6) : (dy / len) * speed * 0.55);   // 垂直方向慢一点，像鱼
       const lerp = Math.min(1, dt * 2.6);
       f._vx += (desVx - f._vx) * lerp;
       f._vy += (desVy - f._vy) * lerp;
 
       f.x = clamp(f.x + (f._vx * dt) / R.W, 0.035, 0.965);
-      f.y = clamp(f.y + (f._vy * dt) / R.H, 0.075, 0.9);
+      f.y = clamp(f.y + (f._vy * dt) / R.H, 0.04, 0.94);
 
       // 撞边反弹 + 转向
       if (f.x <= 0.04) f._vx = Math.abs(f._vx) * 0.5;
