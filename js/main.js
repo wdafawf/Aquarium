@@ -276,7 +276,7 @@
           '<div class="sheet-bar"><span>心情</span><i><u style="width:' + mood + '%"></u></i><em>' + mood + '</em></div>' +
           '<div class="sheet-bar"><span>成长</span><i><u style="width:' + (growth === 'MAX' ? 100 : growth) + '%"></u></i><em>' + growth + '</em></div>' +
           '<div class="sheet-meta">产出 ' + rate.toFixed(2) + ' 金币/秒 · 年龄 ' +
-            Math.round(AQ.Sim.ageOf(state, f, now) / 60) + '/' + Math.round(AQ.Sim.lifeOf(f) / 60) + ' 分</div>' +
+            (f.adultAt ? '成年 ' + Math.round((now - f.adultAt) / 60000) + '/' + Math.round(AQ.oldAfterAdult(f) / 60000) + ' 分' : '未成年') + '</div>' +
         '</div>' +
       '</div>' +
       '<div class="sheet-actions">' +

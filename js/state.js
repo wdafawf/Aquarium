@@ -172,6 +172,7 @@
       mood: 62,
       starveSec: 0,
       bornAt: e.bornAt || Date.now(),
+      adultAt: e.adultAt || 0,
       name: e.name || '',
       morph: clamp(Math.floor(e.morph || 0), 0, 3),
       genes: normGenes(e.genes),
@@ -242,9 +243,9 @@
   }
 
   function isOld(s, f, now) {
-    // 幼鱼不参与“老鱼”判定：避免出现“幼鱼 · 老鱼”的矛盾状态
-    if (!f || f.stage < 1) return false;
-    return ageOf(s, f, now) >= lifeOf(f) * C().OLD_AGE_RATE;
+    // 成年后才开始计算“老鱼”，且至少 3 个游戏日
+    if (!f || f.stage < 1 || !f.adultAt) return false;
+    return now - f.adultAt >= AQ.oldAfterAdult(f);
   }
 
   /* ------------------------------------------------------------- 每秒产出速率 */
@@ -357,6 +358,7 @@
         if (f.growth >= 100) {
           f.growth = 0;
           f.stage++;
+          if (f.stage === 1 && !f.adultAt) f.adultAt = now;
           ev.push({ type: 'stage', name: sp.name, stage: f.stage, uid: f.uid });
         }
       } else if (f.stage < cfg.STAGES.length - 1 && f.growth > 0) {
@@ -874,7 +876,7 @@
       fish: s.fish.map(f => ({
         uid: f.uid, sp: f.sp, x: f.x, y: f.y, dir: f.dir,
         hunger: f.hunger, growth: f.growth, stage: f.stage, mood: f.mood,
-        starveSec: f.starveSec, bornAt: f.bornAt, name: f.name,
+        starveSec: f.starveSec, bornAt: f.bornAt, adultAt: f.adultAt || 0, name: f.name,
         genes: f.genes,
         morph: f.morph || 0,
         sex: f.sex || 'm',
@@ -956,6 +958,7 @@
         mood: clamp(num(f.mood, 60), 0, 100),
         starveSec: Math.max(0, num(f.starveSec, 0)),
         bornAt: num(f.bornAt, Date.now()),
+        adultAt: num(f.adultAt, (num(f.stage, 0) >= 1 ? Date.now() : 0)),
         name: typeof f.name === 'string' ? f.name.slice(0, 10) : '',
         genes: normGenes(f.genes),
         morph: clamp(Math.floor(num(f.morph, 0)), 0, 3),
