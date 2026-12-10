@@ -91,6 +91,12 @@
       const b = female || list[1] || list[0];
       const chk = AQ.Sim.canBreed(s, a.uid, b.uid, now);
       const inbred = AQ.Sim.related ? AQ.Sim.related(a, b) : false;
+      const oldParents = !!(AQ.Sim.isOld && (AQ.Sim.isOld(s, a, now) || AQ.Sim.isOld(s, b, now)));
+      const failChance = AQ.Sim.breedFailChance ? AQ.Sim.breedFailChance(s, a, b, now) : (inbred ? 0.2 : 0);
+      const warns = [];
+      if (inbred) warns.push('近亲：变异率 +8%，后代体质 -15%');
+      if (oldParents) warns.push('老鱼：可以繁殖，但成功率降低');
+      if (inbred || oldParents) warns.push('本次成功率约 ' + Math.round((1 - failChance) * 100) + '%');
       html += '<div class="breed-card' + (chk.ok ? ' ready' : '') + '">' +
         '<img class="breed-img" src="assets/species/' + sp.file + '" alt="">' +
         '<div class="breed-main">' +
@@ -101,7 +107,7 @@
           '<div class="breed-sub">' +
             esc(AQ.Sim.displayName(b)) + ' <b>' + (b.sex === 'f' ? '♀' : '♂') + '</b> ' + geneChips(b) +
           '</div>' +
-          (inbred ? '<div class="breed-warn">近亲：20% 不受精，变异率 +8%，后代体质 -15%</div>' : '') +
+          (warns.length ? '<div class="breed-warn">' + warns.join('；') + '</div>' : '') +
           (chk.ok ? '' : '<div class="breed-no">' + esc(chk.reason) + '</div>') +
         '</div>' +
         '<button class="btn" data-breed="' + id + '"' + (chk.ok ? '' : ' disabled') + '>繁殖</button>' +

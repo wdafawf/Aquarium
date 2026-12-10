@@ -602,7 +602,6 @@
     if (!f) return '没有这条鱼';
     if (f.stage < C().BREED_MIN_STAGE) return '还没成年，再养养';
     if (f.lastBredAt && now - f.lastBredAt < C().BREED_COOLDOWN_MS) return '还在恢复体力';
-    if (isOld(s, f, now)) return '年纪太大了';
     return null;
   }
 
@@ -632,6 +631,14 @@
     return 0;
   }
 
+  function breedFailChance(s, a, b, now) {
+    let c = 0;
+    if (isOld(s, a, now)) c += 0.35;
+    if (isOld(s, b, now)) c += 0.35;
+    if (related(a, b)) c += C().INBREED_FAIL;
+    return Math.min(0.8, c);
+  }
+
   function canBreed(s, aUid, bUid, now) {
     now = now === undefined ? Date.now() : now;
     const a = s.fish.find(f => f.uid === aUid);
@@ -659,8 +666,11 @@
     const a = s.fish.find(f => f.uid === aUid);
     const b = s.fish.find(f => f.uid === bUid);
     const inbred = related(a, b);
-    if (inbred && Math.random() < C().INBREED_FAIL) {
-      return { ok: false, reason: '近亲繁殖失败：鱼卵没有受精（金币未扣）' };
+    const failChance = breedFailChance(s, a, b, now);
+    if (failChance > 0 && Math.random() < failChance) {
+      const oldA = isOld(s, a, now), oldB = isOld(s, b, now);
+      const why = (oldA || oldB) && inbred ? '年老且近亲' : (oldA || oldB) ? '鱼年纪太大了' : '近亲繁殖';
+      return { ok: false, reason: why + '：这次鱼卵没有受精（金币未扣）' };
     }
     s.coins -= C().BREED_COST;
     a.lastBredAt = now;
@@ -1021,7 +1031,7 @@
   AQ.Sim = {
     createState, addFish, addPlant, removeFish, removePlant,
     moodOf, stepOnce, advance, addXp, pushLog, levelOf, xpToNext, related, rollSex, coinRateOf, totalRate, valueOf,
-    lifeOf, ageOf, isOld,
+    lifeOf, ageOf, isOld, breedFailChance,
     takeFoodUnit, feedFish, changeWater, absorbWater,
     buyFish, buyPlant, buyFood, buyFeeder, sellFish,
     canBreed, breed, breedBlocked, mixGenes,
