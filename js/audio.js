@@ -111,7 +111,7 @@
 
       // 混响：给音乐和音效都留一点空间感
       A.conv = ctx.createConvolver();
-      A.conv.buffer = makeIR(ctx, 2.6, 2.2);
+      A.conv.buffer = makeIR(ctx, 1.4, 2.0);
       A.revSend = ctx.createGain();
       A.revSend.gain.value = 0;
       A.revSend.connect(A.conv);
@@ -255,7 +255,7 @@
       A.started = true;
       resync();
       try { waterBed(); } catch (e) {}
-      A.timer = setInterval(schedule, 400);
+      A.timer = setInterval(schedule, 700);
       schedule();
     }
     applyVolumes(1.2);

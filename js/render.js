@@ -45,7 +45,7 @@
     if (!R.tank) return;
     R.W = Math.max(1, R.tank.offsetWidth || R.tank.clientWidth || 1);
     R.H = Math.max(1, R.tank.offsetHeight || R.tank.clientHeight || 1);
-    R.dpr = Math.min(window.matchMedia("(pointer: coarse)").matches ? 1.5 : 2, window.devicePixelRatio || 1);
+    R.dpr = Math.min(window.matchMedia("(pointer: coarse)").matches ? 1.25 : 2, window.devicePixelRatio || 1);
     R.fx.width = Math.round(R.W * R.dpr);
     R.fx.height = Math.round(R.H * R.dpr);
     R.fx.style.width = R.W + 'px';
@@ -777,8 +777,15 @@
     R.syncEggs();
     R.updateFish(dt, now);
     R.updateFood(dt, now);
-    R.draw(dt, now, now);
-    if (now - BG.last > (R.dpr < 2 ? 70 : 40)) { BG.last = now; R.paintBackground(now); }
+    // 粒子/气泡 canvas 降到 30fps，但用累计 dt 保持速度正确
+    R._drawAcc = (R._drawAcc || 0) + dt;
+    if (!R._fxLast || now - R._fxLast >= 33) {
+      R.draw(Math.min(0.06, R._drawAcc), now, now);
+      R._drawAcc = 0;
+      R._fxLast = now;
+    }
+    // 背景降到 10fps
+    if (now - BG.last > 100) { BG.last = now; R.paintBackground(now); }
   };
 
   AQ.Render = R;

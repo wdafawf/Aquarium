@@ -1446,3 +1446,8 @@ html.is-touch .plant img { filter: none !important; }
 
 /* 底砂已画进 #bg canvas，隐藏 CSS 色带 */
 .substrate { display: none !important; }
+
+/* 性能：手机上停掉常驻的整层动画，只保留鱼/水草的轻微动态 */
+html.is-touch .caustics,
+html.is-touch .water-tint,
+html.is-touch .surface-glow { animation: none !important; }

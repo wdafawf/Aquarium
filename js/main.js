@@ -877,15 +877,21 @@
   ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (ev) {
     window.addEventListener(ev, function () { lastAct = performance.now(); }, { passive: true, capture: true });
   });
-  let frameCount = 0;
+  let frameAcc = 0;
+  let lastRender = 0;
 
   function frame(t) {
-    const dt = Math.min(0.05, frame.last ? (t - frame.last) / 1000 : 0.016);
+    if (frame.last) frameAcc += Math.min(0.1, (t - frame.last) / 1000);
     frame.last = t;
     if (!document.hidden) {
-      frameCount++;
-      const idle = performance.now() - lastAct > 3000;
-      if (!idle || (frameCount & 1) === 0) AQ.Render.frame(dt, t);
+      const idleFor = performance.now() - lastAct;
+      // 活跃 60fps；3 秒无操作 30fps；15 秒无操作 20fps
+      const gap = idleFor > 15000 ? 50 : idleFor > 3000 ? 33 : 16;
+      if (!lastRender || t - lastRender >= gap) {
+        lastRender = t;
+        AQ.Render.frame(Math.min(0.08, frameAcc), t);
+        frameAcc = 0;
+      }
     }
     requestAnimationFrame(frame);
   }
