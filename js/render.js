@@ -45,7 +45,7 @@
     if (!R.tank) return;
     R.W = Math.max(1, R.tank.offsetWidth || R.tank.clientWidth || 1);
     R.H = Math.max(1, R.tank.offsetHeight || R.tank.clientHeight || 1);
-    R.dpr = Math.min(2, window.devicePixelRatio || 1);
+    R.dpr = Math.min(window.matchMedia("(pointer: coarse)").matches ? 1.5 : 2, window.devicePixelRatio || 1);
     R.fx.width = Math.round(R.W * R.dpr);
     R.fx.height = Math.round(R.H * R.dpr);
     R.fx.style.width = R.W + 'px';
@@ -82,7 +82,8 @@
     const geneSize = (f.genes && f.genes.size) ? f.genes.size : 1;
     return (C().SIZE_BASE + sp.cm * C().SIZE_K) * st.scale * geneSize * (R.k || 1);
   };
-  R.fishAspect = f => R.aspect[f.sp] || 2.2;
+  function fishKey(f) { return f.sp + ':' + (f.morph || 0); }
+  R.fishAspect = f => R.aspect[fishKey(f)] || 2.2;
 
   /* --------------------------------------------------------------- 鱼的同步 */
   function makeFishEl(f) {
@@ -96,12 +97,12 @@
     flip.className = 'flip';
 
     const img = document.createElement('img');
-    img.src = 'assets/species/' + sp.file;
+    img.src = 'assets/species/' + AQ.morphFile(sp, f.morph || 0);
     img.alt = sp.name;
     img.draggable = false;
     img.decoding = 'async';
     img.addEventListener('load', () => {
-      R.aspect[f.sp] = img.naturalWidth / Math.max(1, img.naturalHeight);
+      R.aspect[fishKey(f)] = img.naturalWidth / Math.max(1, img.naturalHeight);
       layoutFish(f, el, img);
     });
 
@@ -426,11 +427,16 @@
       }
 
       const scale = Math.min(1.6, Math.max(0.85, R.W / 1200));   // 大屏鱼游得快一点，观感才不肉
+      const moodFactor = 0.35 + 0.65 * (f.mood / 100);
+      const boost = (f.boostUntil && f.boostUntil > now) ? C().POTION_SPEED : 1;
       const baseSpeed = sp.speed * scale * (0.75 + 0.45 * f._depth) * (f.stage === 0 ? 1.12 : f.stage === 2 ? 0.9 : 1)
+        * moodFactor * boost
         * (f.hunger < 25 ? 0.55 : 1) * (s.water < 35 ? 0.7 : 1);
 
       let dx, dy, speed;
-      if (tgt) {
+      if (f.mood <= 1) {
+        dx = 0; dy = R.H * 0.9 - p.y; speed = 6;
+      } else if (tgt) {
         dx = tgt.x - p.x; dy = tgt.y - p.y;
         speed = baseSpeed * (1 + (1 - clamp(f.hunger / 100, 0, 1)) * 0.9);
       } else {
@@ -638,7 +644,6 @@
 
     // 3) 体积光：几束从上方斜着打下来的光（先模糊，边缘才柔）
     ctx.save();
-    try { ctx.filter = 'blur(10px)'; } catch (e) { /* 老浏览器忽略 */ }
     for (let i = 0; i < 5; i++) {
       const seed = i * 1.73;
       const x0 = W * (0.10 + i * 0.20) + Math.sin(t * 0.11 + seed) * W * 0.02;
@@ -718,7 +723,7 @@
     R.updateFish(dt, now);
     R.updateFood(dt, now);
     R.draw(dt, now, now);
-    if (now - BG.last > 40) { BG.last = now; R.paintBackground(now); }
+    if (now - BG.last > (R.dpr < 2 ? 70 : 40)) { BG.last = now; R.paintBackground(now); }
   };
 
   AQ.Render = R;

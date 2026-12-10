@@ -151,6 +151,8 @@
 
     const coins = Math.floor(s.coins);
     if (coins !== UI.lastCoinsShown) {
+      const lvlEl = document.getElementById('lvlVal');
+      if (lvlEl) lvlEl.textContent = UI.state.level || 1;
       const el = $('#coinVal');
       el.textContent = coins;
       el.classList.remove('bump');
@@ -221,8 +223,8 @@
     const lifeMin = Math.round(AQ.Sim.lifeOf(f) / 60);
     const old = AQ.Sim.isOld(s, f, now);
     card.innerHTML =
-      '<div class="fc-head"><b>' + safe(f.name || sp.name) + '</b>' +
-        '<span class="tag">' + st.name + (old ? ' · 老鱼' : '') + '</span></div>' +
+      '<div class="fc-head"><b>' + safe(f.name || sp.name) + ' ' + (f.sex === 'f' ? '♀' : '♂') + '</b>' +
+        '<span class="tag">' + st.name + (old ? ' · 老鱼' : '') + (f.weak ? ' · 体弱' : '') + '</span></div>' +
       '<div class="fc-chips">' + (UI.geneChips ? UI.geneChips(f) : '') + '</div>' +
       '<div class="fc-row"><span>饱食</span><i class="mini"><u style="width:' + hunger + '%;background:' + (hunger < 30 ? '#ff7b72' : '#7ee08a') + '"></u></i><em>' + hunger + '</em></div>' +
       '<div class="fc-row"><span>心情</span><i class="mini"><u style="width:' + Math.round(f.mood) + '%;background:#c9a6ff"></u></i><em>' + Math.round(f.mood) + '</em></div>' +
@@ -230,7 +232,9 @@
       '<div class="fc-foot">' + (rate > 0
         ? '产出 ' + rate.toFixed(2) + ' 金币/秒'
         : '<span class="warn">现在不产币</span>') +
-        ' · 年龄 ' + ageMin + '/' + lifeMin + ' 分</div>' +
+        ' · 年龄 ' + ageMin + '/' + lifeMin + ' 分' +
+        (f.boostUntil && f.boostUntil > now ? ' · <b style="color:#ffcf6b">加速中</b>' : '') + '</div>' +
+      '<div class="fc-acts2"><button class="mini-btn" data-card-act="tree">家谱</button></div>' +
       '<div class="fc-hint">右键这条鱼：起名 / 繁殖 / 放归</div>';
 
     const rect = $('#stage').getBoundingClientRect();
@@ -276,7 +280,9 @@
 
     if (UI.shopTab === 'fish') {
       html += '<p class="drawer-tip">买来的鱼会立刻放进鱼缸。鱼越多越脏水，记得种水草、勤换水。</p>';
+      const lockedFish = AQ.SPECIES.filter(sp => (sp.tier || 1) > s.level).length;
       AQ.SPECIES.forEach(sp => {
+        if ((sp.tier || 1) > s.level) return;
         const owned = speciesOwned(sp.id);
         const ok = s.coins >= sp.price && s.fish.length < C().MAX_FISH;
         html += '<div class="item">' +
@@ -287,9 +293,12 @@
           '<div class="item-desc">' + sp.desc + '</div></div>' +
           moneyBtn(sp.price, ok, 'fish:' + sp.id) + '</div>';
       });
+      if (lockedFish > 0) html += '<div class="gear-note">还有 <b>' + lockedFish + '</b> 种鱼未解锁 · 提升水族等级可见</div>';
     } else if (UI.shopTab === 'plant') {
       html += '<p class="drawer-tip">水草会提升全缸心情，并减少水质下降。点击下方水草 → 再点鱼缸任意位置放下去。</p>';
+      const lockedPlants = AQ.PLANTS.filter(p => (p.tier || 1) > s.level).length;
       AQ.PLANTS.forEach(p => {
+        if ((p.tier || 1) > s.level) return;
         const ok = s.coins >= p.price && s.plants.length < C().MAX_PLANTS;
         html += '<div class="item">' +
           '<img class="thumb plant-thumb" src="assets/plants/' + p.file + '" alt="">' +
@@ -297,17 +306,39 @@
           '<div class="item-sub">全缸心情 +' + p.mood.toFixed(1) + '</div></div>' +
           moneyBtn(p.price, ok, 'plant:' + p.id) + '</div>';
       });
+      if (lockedPlants > 0) html += '<div class="gear-note">还有 <b>' + lockedPlants + '</b> 种水草未解锁 · 提升水族等级可见</div>';
     } else if (UI.shopTab === 'item') {
       html += '<p class="drawer-tip">道具买了就一直在，不用重复购买。自动喂食器会消耗普通鱼粮，离线也工作。</p>';
       AQ.ITEMS.forEach(it => {
+        if (it.kind === 'consumable') {
+          if ((it.tier || 1) > s.level) return;
+          const have = (s.inventory && s.inventory[it.id]) || 0;
+          html += '<div class="item item-gear">' +
+            '<div class="thumb gear-thumb"><i></i></div>' +
+            '<div class="item-main"><div class="item-name">' + it.name +
+            (have ? '<span class="owned">x' + have + '</span>' : '') + '</div>' +
+            '<div class="item-desc">' + it.desc + '</div></div>' +
+            moneyBtn(it.price, s.coins >= it.price, 'item:' + it.id) + '</div>';
+          return;
+        }
         const lv = s.equipment[it.id] || 0;
         const max = lv >= it.levels.length;
         const next = max ? null : it.levels[lv];
+        const gate = it.gates ? it.gates[lv] : 1;
+        if (gate > s.level) {
+          html += '<div class="item item-gear locked">' +
+            '<div class="thumb gear-thumb"><i></i></div>' +
+            '<div class="item-main"><div class="item-name">' + it.name + ' · 未解锁</div>' +
+            '<div class="item-sub">水族等级 Lv' + gate + ' 解锁</div>' +
+            '<div class="item-desc">' + it.desc + '</div></div>' +
+            '<span class="maxed">🔒</span></div>';
+          return;
+        }
         html += '<div class="item item-gear">' +
           '<div class="thumb gear-thumb"><i></i></div>' +
           '<div class="item-main"><div class="item-name">' + it.name +
           (lv ? '<span class="owned">Lv' + lv + '</span>' : '') + '</div>' +
-          '<div class="item-sub">' + (max ? '已达最高等级' : (lv ? '升级到 ' : '') + next.label + ' · 每次喂 ' + next.hunger + ' 饱食') + '</div>' +
+          '<div class="item-sub">' + (max ? '已达最高等级' : (lv ? '升级到 ' : '') + next.label + (next.hunger === undefined ? '' : ' · 每次喂 ' + next.hunger + ' 饱食')) + '</div>' +
           '<div class="item-desc">' + it.desc + '</div></div>' +
           (max ? '<span class="maxed">MAX</span>' : moneyBtn(next.price, s.coins >= next.price, 'item:' + it.id)) +
           '</div>';
@@ -340,59 +371,97 @@
   /* ------------------------------------------------------------------- 图鉴 */
   UI.showCollection = function () {
     const s = UI.state;
-    let html = '<div class="col-grid">';
+    let html = '<div class="col-grid col-grid-morph">';
     AQ.SPECIES.forEach(sp => {
-      const got = !!s.collection[String(sp.id)];
-      html += '<div class="col-card' + (got ? ' got' : '') + '">' +
-        '<img src="assets/species/' + sp.file + '" alt="">' +
-        '<div class="col-name">' + (got ? sp.name : '？？？') + '</div>' +
-        '<div class="col-sub">' + (got ? sp.cm + 'cm' : '尚未收集') + '</div></div>';
+      let gotN = 0;
+      let cells = '';
+      [0, 1, 2, 3].forEach(m => {
+        const key = m ? sp.id + ':' + m : String(sp.id);
+        const got = !!s.collection[key];
+        if (got) gotN++;
+        const mo = AQ.morphOf(m);
+        cells += '<div class="morph' + (got ? ' got' : '') + '">' +
+          '<img src="assets/species/' + AQ.morphFile(sp, m) + '" alt="">' +
+          '<span>' + (got ? mo.name : '?') + '</span></div>';
+      });
+      html += '<div class="col-species">' +
+        '<div class="col-species-name">' + sp.name + ' <em>' + gotN + '/4</em></div>' +
+        '<div class="col-morphs">' + cells + '</div></div>';
     });
     html += '</div>';
+
     const sum = AQ.Sim.summary(s);
-    html += '<p class="col-foot">已收集 ' + sum.collected + ' / ' + AQ.SPECIES.length +
-      ' · 累计赚取 ' + Math.floor(s.stats.earned) + ' 金币 · 累计喂食 ' + s.stats.fed + ' 次' +
-      ' · 逃跑 ' + s.stats.escaped + ' 条</p>';
+    html += '<p class="col-foot">已收集 <b>' + sum.collected + ' / ' + (AQ.SPECIES.length * 4) +
+      '</b> 种形态 · 累计赚取 ' + Math.floor(s.stats.earned) + ' 金币 · 累计喂食 ' + s.stats.fed + ' 次</p>';
+
+    const titles = (s.titles || []).map(id => AQ.TITLES.find(t => t.id === id)).filter(Boolean);
+    html += '<div class="col-titles"><h4>称号</h4>' +
+      (titles.length
+        ? titles.map(t => '<span class="title-chip" title="' + t.desc + '">' + t.name + '</span>').join('')
+        : '<span class="col-titles-empty">还没有称号：繁殖出第一只变种就能拿到「初次变异」</span>') +
+      '</div>';
+
+    html += '<div class="log-list"><h4>鱼缸日志</h4>' +
+      ((s.log || []).slice(0, 12).map(e => '<div class="log-row"><span>' +
+        new Date(e.t).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) +
+        '</span>' + e.text + '</div>').join('') || '<div class="log-row dim">还没有记录</div>') +
+      '</div>';
+
     html += '<div class="col-acts">' +
-      '<button class="btn" data-memorial>🕯 记忆馆（' + ((s.memorial && s.memorial.length) || 0) + '）</button>' +
-      '<span class="col-acts-tip">订单 ' + sum.orders + ' 个 · 孵化中 ' + sum.eggs + ' 枚卵 · 口碑 ' + sum.reputation + '</span>' +
+      '<button class="btn" data-memorial>🏛 记忆馆（' + ((s.memorial && s.memorial.length) || 0) + '）</button>' +
+      '<span class="col-acts-tip">订单 ' + sum.orders + ' 个 · 孵化中 ' + sum.eggs + ' 枚蛋 · 口碑 ' + sum.reputation + '</span>' +
       '</div>';
     UI.openModal('图鉴', html);
   };
 
   UI.showHelp = function () {
+    const cfg = C();
     const html = `
       <div class="help">
-        <h3>核心循环</h3>
-        <p><b>喂鱼 → 鱼吃饱心情好 → 每秒持续产金币 → 买鱼 / 水草 / 鱼粮 / 道具 → 鱼会饿、会拉脏水 → 继续喂、换水。</b></p>
-        <h3>新玩法</h3>
+        <h3>核心玩法</h3>
+        <p>这是一缸需要你照顾的鱼：<b>把鱼喂饱 → 鱼每秒产金币 → 用金币买鱼、水草、设备和鱼粮 → 提升等级解锁更多内容 → 繁殖出变种，填满图鉴</b>。</p>
+        <p>鱼饿着不会死，但会停产；水脏了、心情差了也会停产。手机版的操作都是围绕“点、拖、长按”设计的。</p>
+
+        <h3>机制：饱食与喂食</h3>
+        <p>每条鱼有一条 0–100 的<b>饱食度</b>，约 20 分钟从满掉到 0。点鱼缸空白处撒粮，附近的鱼会游过来吃；直接点鱼会把粮喂到它嘴里。三档鱼粮：普通 +10、高级 +18、特殊 +30。饱食低于 40 的鱼不再产金币。</p>
+
+        <h3>机制：水质与粪便</h3>
+        <p>鱼吃饱后会拉粪便。每颗粪便会持续拉低水质，并让全缸鱼心情下降；水质低于 40 时所有鱼停产。点工具栏「清洁」，按住手指在缸底拖动就能吸走粪便并恢复一点水质。粪便太多时点「换水」花 15 金币拉满。水草和「过滤器」能减缓水质下降。</p>
+
+        <h3>机制：心情与游速</h3>
+        <p>心情由水质、饱食、水草、粪便数量和是否被咬决定。心情越低游得越慢，<b>心情降到 0 时鱼会沉到缸底趴着不动</b>，喂回来才会恢复。</p>
+
+        <h3>机制：金币与等级解锁</h3>
+        <p>鱼饱食 ≥ 40、心情 ≥ 45、水质 ≥ 40 时会每秒自动产金币。金币旁的 <b>★</b> 是水族等级：喂食、清洁、换水、交订单、繁殖、第一次买到某种鱼都会给经验。等级越高，商店里能看到的鱼、水草、设备越多；没到等级的会显示未解锁。</p>
+
+        <h3>机制：繁殖与公母</h3>
+        <p>鱼分公母：买鱼时 <b>35% 是母鱼</b>，连续 4 条公鱼后下一条必出母鱼；缸里没有母鱼时下一条购买也必出母鱼。长按鱼打开菜单就能看到 <b>♀ / ♂</b>。</p>
+        <p>繁殖需要同种、都成年、一公一母，并且水质 ≥ 55、两条鱼饱食都 ≥ 50。花 30 金币，90 秒后孵化。孵化性别同样 35% 母鱼，但没有购买保底。</p>
+
+        <h3>机制：变种与遗传</h3>
+        <p>每条鱼有 4 种形态：普通、白化、珠光、长鳍。变种只能靠繁殖：同变种父母 35% 遗传；不同变种父母 22% 随机继承；单方变种 45% 遗传；双方普通有 <b>5% 突变</b>。首次发现变种会写进图鉴、+50 经验、发称号。</p>
+
+        <h3>机制：孵化与近亲</h3>
+        <p>孵化中水质低于 40 会暂停，换水后继续；水质长时间低于 30 有 15% 概率坏卵，返还一半繁殖费。近亲（3 代内共同祖先）繁殖：20% 不受精，但变异率 +8%，后代体质 -15%（标记“体弱”）。长按鱼 →「家谱」可以看父母和祖辈。</p>
+
+        <h3>机制：订单与每日市场</h3>
+        <p>工具栏「订单」每天 3 位顾客，按游戏日刷新，有时会指定<b>变种</b>或<b>母鱼</b>，报酬更高；每天还有 3 种热销鱼，奖励 ×1.6。订单过期就没了。</p>
+
+        <h3>机制：混养与加速药剂</h3>
+        <p>体长相差 1.7 倍以上时，有攻击性的大鱼会追咬小鱼，小鱼掉心情、减产。买大鱼前会弹窗提醒。给小鱼用「加速药剂」（水族等级 6、320 金币，10 分钟游速 +70%）可以避免被咬：长按小鱼 →「加速药剂」。</p>
+
+        <h3>机制：离线与挂机</h3>
+        <p>关掉页面后回来按离开时间补算：0–2 小时 50%，2–6 小时 35%，6–8 小时 20%，最多 8 小时。离线鱼不会跳缸，饿到 0 只停产；喂食器和过滤器离线也工作。页面开着但 5 分钟无操作会进入挂机模式，产出降到 60%。</p>
+
+        <h3>手机操作</h3>
         <ul>
-          <li><b>繁殖</b>：两条<b>同种成鱼</b>（工具栏「繁殖」）花 ${C().BREED_COST} 金币产卵，${Math.round(C().BREED_TIME_MS / 1000)} 秒后孵化。小鱼会继承父母的体色和体型，偶尔<b>突变</b>出更稀有的颜色和词条（贪吃 / 高产 / 长寿 / 温顺 / 金鳞）。</li>
-          <li><b>订单</b>：工具栏「订单」里会有顾客指定要几条什么鱼，交单拿到的钱是直接放归的两倍左右，但订单 4 分钟就过期。</li>
-          <li><b>起名 / 记忆馆</b>：<b>右键点一条鱼</b> → 起名 / 繁殖 / 放归（鼠标悬停只能看状态，鱼会游走，所以操作都放右键菜单里）。送别的鱼会带着名字、体色和一生赚到的金币进入<b>图鉴 → 记忆馆</b>。</li>
-          <li><b>自动喂食器</b>：商店「道具」里买，会定时给最饿的鱼投食（消耗普通鱼粮），离线也工作。</li>
+          <li><b>喂食</b>：点鱼缸撒粮；点鱼直接喂到嘴里。</li>
+          <li><b>清洁</b>：选「清洁」，手指按住缸底拖动。</li>
+          <li><b>种水草</b>：商店买完 → 底部放置栏选后景/中景/前景、拖滑杆调大小 → 在鱼缸里按住拖到位置，松手放下。</li>
+          <li><b>长按鱼 0.4 秒</b>：起名 / 繁殖 / 放归 / 家谱 / 加速药剂。</li>
+          <li><b>长按水草</b>：移动 / 拔出。</li>
+          <li><b>全屏</b>：右上角 ⛶；竖屏锁定环境会自动强制横屏，把手机横过来即可。</li>
         </ul>
-        <h3>操作</h3>
-        <ul>
-          <li><b>喂食</b>：点工具栏选鱼粮，再点鱼缸任意位置撒下去；或者<b>直接点鱼</b>，立刻喂到它嘴里。</li>
-          <li><b>清洁</b>：点「清洁」，按住鼠标在缸底拖动，吸走污物并恢复一点水质。</li>
-          <li><b>换水</b>：花 ${C().CHANGE_WATER_COST} 金币把水质拉满。</li>
-          <li><b>种水草</b>：买完后底部会出现一条放置栏 —— 选后景 / 中景 / 前景，拖滑杆调大小，到鱼缸里<b>按住拖到想放的位置再松手</b>；电脑上也可以用滚轮和 Q/E。种歪了<b>右键 / 长按水草</b>可以移动或拔出。</li>
-          <li><b>放归</b>：右键点一条鱼，或者信息卡上的按钮，可以卖掉（半价）。</li>
-        </ul>
-        <h3>规则</h3>
-        <ul>
-          <li>饱食度 0 超过 30 分钟会逃跑（关掉页面时不计算逃跑）。</li>
-          <li>饱食 &gt; 55 且水质 &gt; 45 才会成长：幼鱼 → 成鱼 → 巨物，越大产币越多。</li>
-          <li>水质 &lt; 40、心情 &lt; 45 或饱食 &lt; 40 时停止产币。</li>
-          <li>鱼会变老：寿命的 78% 之后进入「老鱼」，产出减半，可以考虑送别进记忆馆。</li>
-          <li>关掉页面期间会按一半速度结算（最多补 8 小时）。</li>
-          <li>快捷键：1/2/3 切换鱼粮，C 清洁，M 静音，Q/E 换水草层次，Esc 退出当前工具。</li>
-          <li><b>全屏</b>：手机右上角 <b>⛶</b> 按钮，隐藏浏览器地址栏并尝试锁定横屏；微信内置浏览器不支持时可「添加到主屏幕」。</li>
-          <li>游戏时钟：现实 1 分钟 = 游戏 1 小时，一整天 24 分钟；06:00 天亮、18:00 天黑，顶部的时钟能看到现在几点。</li>
-        </ul>
-        <h3>声音</h3>
-        <p>右上角的 <b>波形按钮</b>（或按 <b>M</b>）一键开关声音：舒缓的程序化背景音乐 + 所有交互音效（撒粮、吃食、金币、购买、换水、孵化、交单、起名）。第一次点击页面后音乐才会响起（浏览器的自动播放限制）。</p>
       </div>`;
     UI.openModal('怎么玩', html);
   };
@@ -420,16 +489,15 @@
     UI.openPanel = null;                 // 默认不自动刷新，面板自己再设置
     $('#modalTitle').textContent = title;
     $('#modalBody').innerHTML = bodyHtml;
-    $('#modal').classList.remove('sheet');
     $('#modal').classList.add('on');
     $('#scrim').classList.add('on');
   };
   UI.openSheet = function (title, bodyHtml) {
     UI.openPanel = null;
-    $('#modalTitle').textContent = title;
-    $('#modalBody').innerHTML = bodyHtml;
-    $('#modal').classList.add('sheet', 'on');
-    $('#scrim').classList.add('on');
+    document.getElementById('modalTitle').textContent = title;
+    document.getElementById('modalBody').innerHTML = bodyHtml;
+    document.getElementById('modal').classList.add('sheet', 'on');
+    document.getElementById('scrim').classList.add('on');
   };
   UI.closeModal = function () {
     UI.openPanel = null;

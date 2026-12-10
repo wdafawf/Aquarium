@@ -98,6 +98,7 @@
     if (!AQ.Sim.takeFoodUnit(state, AQ.UI.tier)) { warnNoFood(); return false; }
     AQ.Render.spawnFood(AQ.UI.tier, px / AQ.Render.W, py / AQ.Render.H);
     AQ.Audio.play('feed');
+    giveXp(1);
     AQ.UI.render();
     return true;
   }
@@ -114,6 +115,9 @@
   function doClean(px, py) {
     const n = AQ.Render.cleanAt(px, py);
     if (n > 0) {
+      state.dirtCount = Math.max(0, (state.dirtCount || 0) - n);
+      giveXp(n);
+      AQ.Sim.pushLog(state, '清理了 ' + n + ' 颗粪便', 'clean');
       const gain = n * C().DIRT_WATER;
       AQ.Sim.absorbWater(state, gain);
       state.stats.cleaned += n;
@@ -263,9 +267,9 @@
     const mood = Math.round(f.mood);
     const growth = f.stage >= C().STAGES.length - 1 ? 'MAX' : Math.round(f.growth);
     const gene = AQ.geneChips ? AQ.geneChips(f) : '';
-    AQ.UI.openSheet(f.name || sp.name,
+    AQ.UI.openSheet((f.name || sp.name) + ' ' + (f.sex === 'f' ? '♀' : '♂'),
       '<div class="sheet-fish">' +
-        '<img class="sheet-img" src="assets/species/' + sp.file + '" alt="">' +
+        '<img class="sheet-img" src="assets/species/' + AQ.morphFile(sp, f.morph || 0) + '" alt="">' +
         '<div class="sheet-info">' +
           '<div class="sheet-tags">' + gene + '<span class="chip">' + st.name + '</span></div>' +
           '<div class="sheet-bar"><span>饱食</span><i><u style="width:' + hunger + '%"></u></i><em>' + hunger + '</em></div>' +
@@ -278,6 +282,8 @@
       '<div class="sheet-actions">' +
         '<button class="btn" data-close>关闭</button>' +
         '<button class="btn danger" data-sell="' + f.uid + '">放归</button>' +
+        '<button class="btn" data-fish-tree="' + f.uid + '">家谱</button>' +
+        (state.inventory.potion ? '<button class="btn" data-fish-potion="' + f.uid + '">加速药剂</button>' : '') +
         '<button class="btn" data-fish-breed="' + f.uid + '">繁殖</button>' +
         '<button class="btn primary" data-fish-rename="' + f.uid + '">起名</button>' +
       '</div>');
@@ -545,17 +551,71 @@
   }
 
   /* ------------------------------------------------------------------- 行为 */
+  function giveXp(n) {
+    const up = AQ.Sim.addXp(state, n);
+    if (up) {
+      AQ.Audio.play('levelup');
+      AQ.UI.toast('水族等级提升到 <b>Lv' + up.level + '</b> · ' + (AQ.LEVEL_TITLES[up.level - 1] || ''), 'ok');
+      AQ.Sim.pushLog(state, '等级提升到 Lv' + up.level, 'level');
+    }
+  }
+  function openFamilyTree(f) {
+    const list = f.ancestorNames || [];
+    const sp = AQ.getSpecies(f.sp);
+    const row = (x) => {
+      const ssp = AQ.getSpecies(x.sp) || sp;
+      return '<div class="fam-row"><b>' + (x.sex === 'f' ? '♀' : '♂') + '</b> ' +
+        (x.name || ssp.name) + ' · ' + AQ.morphName(ssp, x.morph || 0) + '</div>';
+    };
+    const parents = list.filter(x => x.gen === 1);
+    const elders = list.filter(x => x.gen > 1);
+    let html = '<p class="of-lead">' + AQ.morphName(sp, f.morph || 0) + ' 的家谱</p>';
+    html += '<h4 class="fam-h">父母</h4>' + (parents.length ? parents.map(row).join('') : '<div class="fam-empty">野生鱼，没有父母记录</div>');
+    html += '<h4 class="fam-h">祖辈</h4>' + (elders.length ? elders.map(row).join('') : '<div class="fam-empty">没有祖辈记录</div>');
+    html += '<p class="of-tip">近亲判定看的就是这里：父母/祖辈有重合，就算近亲。</p>';
+    AQ.UI.openModal('家谱', html);
+  }
+
   const actions = {
-    onBuyFish(id) {
+    onBuyFish(id, force) {
+      const sp = AQ.getSpecies(id);
+      if (!sp) return;
+      if ((sp.tier || 1) > state.level) {
+        AQ.Audio.play('error');
+        AQ.UI.toast('水族等级 Lv' + sp.tier + ' 才能解锁 <b>' + sp.name + '</b>', 'warn');
+        return;
+      }
+      const risk = !force && sp.aggr > 0 && state.fish.some(f => {
+        const ss = AQ.getSpecies(f.sp);
+        return ss && ss.cm * C().BITE_RATIO < sp.cm;
+      });
+      if (risk) {
+        AQ.UI.openModal('混养提醒',
+          '<p class="of-lead">' + sp.name + ' 体型较大（' + sp.cm + 'cm）且有攻击性，可能会追咬缸里的小鱼，导致小鱼掉心情、减产。</p>' +
+          '<p class="of-lead dim">可以先给小鱼使用「加速药剂」，或者暂时不要混养。</p>' +
+          '<div class="modal-actions"><button class="btn" data-close>再想想</button>' +
+          '<button class="btn danger" data-buy-confirm="' + id + '">仍然购买</button></div>');
+        return;
+      }
+      const had = !!state.collection[String(id)];
       const r = AQ.Sim.buyFish(state, id);
       if (!r.ok) { AQ.Audio.play('error'); AQ.UI.toast(r.reason, 'warn'); return; }
       AQ.Audio.play('buy');
-      AQ.UI.toast('买下了 <b>' + AQ.getSpecies(id).name + '</b>', 'ok');
+      AQ.UI.toast('买下了 <b>' + sp.name + '</b> ' + (r.fish && r.fish.sex === 'f' ? '♀ 母鱼' : '♂ 公鱼'), 'ok');
+      if (!had) { giveXp(25); AQ.Sim.pushLog(state, '解锁新鱼种：' + sp.name, 'unlock'); }
+      giveXp(8);
       AQ.Render.syncFish();
       AQ.UI.render(); AQ.UI.renderShop();
       save();
     },
     onBuyPlant(id) {
+      const pdef = AQ.getPlant(id);
+      if (!pdef) return;
+      if ((pdef.tier || 1) > state.level) {
+        AQ.Audio.play('error');
+        AQ.UI.toast('水族等级 Lv' + pdef.tier + ' 才能解锁 <b>' + pdef.name + '</b>', 'warn');
+        return;
+      }
       if (pendingPlantId) cancelPlacement();          // 上一株还没放下，先退掉
       if (state.plants.length >= C().MAX_PLANTS) { AQ.Audio.play('error'); AQ.UI.toast('水草太多了', 'warn'); return; }
       const r = AQ.Sim.buyPlant(state, id);
@@ -576,6 +636,7 @@
       const r = AQ.Sim.buyFood(state, id);
       if (!r.ok) { AQ.Audio.play('error'); AQ.UI.toast(r.reason, 'warn'); return; }
       AQ.Audio.play('buy');
+      giveXp(2);
       AQ.UI.toast('补货 <b>' + r.fd.name + '</b> ×' + r.fd.qty, 'ok');
       AQ.UI.render(); AQ.UI.renderShop();
       save();
@@ -587,6 +648,8 @@
       AQ.UI.wash();
       floatText($('#scene').clientWidth / 2, 80, '水质 100', 'good');
       AQ.UI.toast('换水完成，水质拉满', 'ok');
+      giveXp(2);
+      AQ.Sim.pushLog(state, '换水，水质拉满', 'water');
       AQ.UI.render();
       save();
     }
@@ -594,9 +657,37 @@
 
   /* ---- 新玩法：道具 / 订单 / 繁殖 / 起名 / 送别 ---- */
   actions.onBuyItem = function (id) {
+    if (id === 'potion') {
+      if (state.level < 6) { AQ.Audio.play('error'); AQ.UI.toast('水族等级 Lv6 解锁加速药剂', 'warn'); return; }
+      if (state.coins < 320) { AQ.Audio.play('error'); AQ.UI.toast('金币不足', 'warn'); return; }
+      state.coins -= 320;
+      state.inventory.potion = (state.inventory.potion || 0) + 1;
+      AQ.Audio.play('buy');
+      AQ.UI.toast('买了 <b>加速药剂</b>：长按小鱼，在菜单里使用', 'ok');
+      AQ.UI.render(); AQ.UI.renderShop(); save();
+      return;
+    }
+    if (id === 'filter') {
+      const it = AQ.ITEMS.find(i => i.id === 'filter');
+      const lv = state.equipment.filter || 0;
+      if (lv >= it.levels.length) return;
+      const gate = it.gates[lv];
+      if (gate > state.level) { AQ.Audio.play('error'); AQ.UI.toast('水族等级 Lv' + gate + ' 解锁', 'warn'); return; }
+      const next = it.levels[lv];
+      if (state.coins < next.price) { AQ.Audio.play('error'); AQ.UI.toast('金币不足', 'warn'); return; }
+      state.coins -= next.price;
+      state.equipment.filter = lv + 1;
+      AQ.Audio.play('buy');
+      AQ.Sim.pushLog(state, '过滤器升级到 Lv' + (lv + 1), 'gear');
+      AQ.UI.toast('过滤器升级到 <b>Lv' + (lv + 1) + '</b>', 'ok');
+      AQ.UI.render(); AQ.UI.renderShop(); save();
+      return;
+    }
     const r = AQ.Sim.buyFeeder(state);
     if (!r.ok) { AQ.Audio.play('error'); AQ.UI.toast(r.reason, 'warn'); return; }
     AQ.Audio.play('buy');
+    giveXp(10);
+    AQ.Sim.pushLog(state, '自动喂食器升级到 Lv' + r.level, 'gear');
     AQ.UI.toast('自动喂食器升级到 <b>Lv' + r.level + '</b>', 'ok');
     AQ.Render.setFeeder(state.equipment.feeder);
     AQ.UI.render(); AQ.UI.renderShop(); save();
@@ -606,6 +697,8 @@
     const r = AQ.Sim.deliverOrder(state, orderId, Date.now());
     if (!r.ok) { AQ.Audio.play('error'); AQ.UI.toast(r.reason, 'warn'); return; }
     AQ.Audio.play('order');
+    giveXp(15);
+    AQ.Sim.pushLog(state, '交付订单：' + r.spName, 'order');
     AQ.UI.toast('交单成功！拿到 <b>' + r.reward + '</b> 金币，口碑 +1', 'ok');
     const p = { x: AQ.Render.W * 0.5, y: 96 };
     floatText(p.x, p.y, '+' + r.reward, 'coin');
@@ -618,12 +711,32 @@
     const list = state.fish.filter(f => f.sp === Number(spId))
       .sort((a, b) => (a.lastBredAt || 0) - (b.lastBredAt || 0));
     if (list.length < 2) { AQ.Audio.play('error'); AQ.UI.toast('至少要两条同种成鱼', 'warn'); return; }
-    const r = AQ.Sim.breed(state, list[0].uid, list[1].uid, now);
+    const male = list.find(f => f.sex === 'm');
+    const female = list.find(f => f.sex === 'f');
+    if (!male || !female) { AQ.Audio.play('error'); AQ.UI.toast('需要一公一母才能繁殖（长按鱼能看到性别）', 'warn'); return; }
+    const r = AQ.Sim.breed(state, male.uid, female.uid, now);
     if (!r.ok) { AQ.Audio.play('error'); AQ.UI.toast(r.reason, 'warn'); return; }
     AQ.Audio.play('breed');
-    AQ.UI.toast('产下了一枚卵，' + Math.round((r.egg.hatchAt - now) / 1000) + ' 秒后孵化', 'ok');
+    giveXp(20);
+    AQ.UI.toast('产下了一枚卵' + (r.egg.inbred ? '（近亲，后代体质会弱一些）' : '') + '，' + Math.round((r.egg.hatchAt - now) / 1000) + ' 秒后孵化', 'ok');
     AQ.Render.syncEggs();
     AQ.UI.render(); AQ.UI.refreshPanel(); save();
+  };
+
+  actions.onPotion = function (uid) {
+    const f = state.fish.find(x => x.uid === uid);
+    if (!f) return;
+    if (!state.inventory.potion || state.inventory.potion <= 0) {
+      AQ.UI.toast('没有加速药剂了，去商店道具栏买', 'warn');
+      return;
+    }
+    state.inventory.potion--;
+    f.boostUntil = Date.now() + C().POTION_MS;
+    AQ.Audio.play('levelup');
+    AQ.Sim.pushLog(state, '给「' + (f.name || AQ.getSpecies(f.sp).name) + '」用了加速药剂', 'potion');
+    AQ.UI.toast('这条鱼 10 分钟内游速 +70%，大鱼追不上', 'ok');
+    AQ.UI.closeModal();
+    AQ.UI.render(); save();
   };
 
   actions.onRename = function (uid, name) {
@@ -660,12 +773,25 @@
         } else if (ev.type === 'starving') {
           AQ.Audio.play('error');
           AQ.UI.toast('<b>' + ev.name + '</b> 饿坏了，快喂它！', 'warn');
+        } else if (ev.type === 'bite') {
+          const victim = state.fish.find(x => x.uid === ev.small);
+          if (victim) {
+            const bp = AQ.Render.px(victim);
+            floatText(bp.x, bp.y - 14, '被咬 -心情', 'bad');
+            AQ.Audio.play('bad');
+            AQ.Sim.pushLog(state, '「' + ev.name + '」被大鱼咬了，心情下降', 'bite');
+          }
+        } else if (ev.type === 'eggPause') {
+          AQ.UI.toast('水质太低，孵化暂停了；换水后继续', 'warn');
+        } else if (ev.type === 'eggBad') {
+          AQ.Audio.play('bad');
+          AQ.UI.toast('鱼卵坏死了，返还 ' + ev.refund + ' 金币', 'bad');
         } else if (ev.type === 'escape') {
           AQ.Audio.play('bad');
           AQ.UI.toast('<b>' + ev.name + '</b> 饿得受不了，跳缸逃走了…', 'bad');
         } else if (ev.type === 'hatch') {
           AQ.Audio.play('hatch');
-          AQ.UI.toast('卵孵化了，多了一条 <b>' + ev.name + '</b>', 'ok');
+          AQ.UI.toast('卵孵化了：<b>' + ev.name + '</b> ' + (ev.sex === 'f' ? '♀' : '♂') + (ev.weak ? ' · 体质较弱' : '') + (ev.disc ? ' · 图鉴 +1' : ''), 'ok');
           AQ.Render.syncFish();
           const baby = state.fish.find(x => x.uid === ev.uid);
           if (baby) {
@@ -679,6 +805,9 @@
           AQ.UI.toast('自动喂食器没有普通鱼粮了，去商店补货', 'warn');
         } else if (ev.type === 'orders') {
           AQ.Audio.play('orderNew');
+          if (ev.hot && ev.hot.length) {
+            AQ.UI.toast('今日市场热销：<b>' + ev.hot.map(id => AQ.getSpecies(id).name).join(' / ') + '</b>', 'ok');
+          }
         }
       });
 
@@ -697,7 +826,9 @@
       }
 
       // 鱼会制造污物
-      const dN = Math.min(6, 1 + Math.floor(state.fish.length / 3));
+      const dN = Math.min(3, state.poopPending || 0);
+      state.poopPending = 0;
+      if (dN > 0) state.dirtCount = (state.dirtCount || 0) + dN;
       for (let i = 0; i < dN; i++) AQ.Render.addDirt();
 
       AQ.UI.render();
@@ -742,17 +873,27 @@
     }
   }
 
+  let lastAct = performance.now();
+  ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(function (ev) {
+    window.addEventListener(ev, function () { lastAct = performance.now(); }, { passive: true, capture: true });
+  });
+  let frameCount = 0;
+
   function frame(t) {
     const dt = Math.min(0.05, frame.last ? (t - frame.last) / 1000 : 0.016);
     frame.last = t;
-    if (!document.hidden) AQ.Render.frame(dt, t);
+    if (!document.hidden) {
+      frameCount++;
+      const idle = performance.now() - lastAct > 3000;
+      if (!idle || (frameCount & 1) === 0) AQ.Render.frame(dt, t);
+    }
     requestAnimationFrame(frame);
   }
 
   /* ------------------------------------------------------------------- 启动 */
   function makeDemo() {
     const s = AQ.Sim.createState(Date.now());
-    s.coins = 980; s.water = 86;
+    s.coins = 980; s.water = 86; s.level = 8; s.xp = 1200;
     AQ.SPECIES.forEach((sp, i) => {
       const f = AQ.Sim.addFish(s, sp.id, 0.1 + ((i * 0.113) % 0.8), 0.16 + ((i * 0.29) % 0.62));
       if (f) { f.stage = i % 3; f.hunger = 62 + (i * 7) % 33; f.growth = (i * 13) % 88; f.mood = 74; }
@@ -793,6 +934,7 @@
   }
 
   function boot() {
+    try { localStorage.removeItem('your-aquarium-v2'); localStorage.removeItem('fishfeeding_scene'); } catch (e) { /* ignore */ }
     // 页面内错误收集（方便无头浏览器检查）
     window.addEventListener('error', e => {
       const box = document.getElementById('errorLog');
@@ -1048,6 +1190,18 @@
         showPlacePanel(true);
         return;
       }
+
+      const buyConfirm = e.target.closest ? e.target.closest('[data-buy-confirm]') : null;
+      if (buyConfirm) { AQ.UI.closeModal(); actions.onBuyFish(Number(buyConfirm.dataset.buyConfirm), true); return; }
+
+      const fishTreeBtn = e.target.closest ? e.target.closest('[data-fish-tree]') : null;
+      if (fishTreeBtn) {
+        const f = state.fish.find(x => x.uid === fishTreeBtn.dataset.fishTree);
+        if (f) { AQ.UI.closeModal(); openFamilyTree(f); }
+        return;
+      }
+      const fishPotionBtn = e.target.closest ? e.target.closest('[data-fish-potion]') : null;
+      if (fishPotionBtn) { actions.onPotion(fishPotionBtn.dataset.fishPotion); return; }
 
       const fishRenameBtn = e.target.closest ? e.target.closest('[data-fish-rename]') : null;
       if (fishRenameBtn) {

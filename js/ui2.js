@@ -34,13 +34,18 @@
         const st = C().STAGES[o.stage];
         const have = AQ.Sim.orderFits(s, o);
         const left = (o.expiresAt - now) / 1000;
-        const pct = clamp(left / (C().ORDER_TTL_MS / 1000) * 100, 0, 100);
+        const total = Math.max(1, (o.expiresAt - o.createdAt) / 1000);
+        const pct = clamp(left / total * 100, 0, 100);
         const can = have >= o.qty;
+        const label = (o.morph ? AQ.morphOf(o.morph).name : '') + sp.name +
+          (o.stage > 0 ? ' · ' + st.name : '') + (o.sex ? ' · 母鱼' : '');
+        const imgFile = o.morph ? AQ.morphFile(sp, o.morph) : sp.file;
         html += '<div class="order-card' + (can ? ' ready' : '') + '">' +
-          '<img class="order-img" src="assets/species/' + sp.file + '" alt="">' +
+          '<img class="order-img" src="assets/species/' + imgFile + '" alt="">' +
           '<div class="order-main">' +
             '<div class="order-who">' + esc(o.npc) + '</div>' +
-            '<div class="order-want">要 <b>' + o.qty + '</b> 条 <b>' + (o.stage > 0 ? st.name : '') + sp.name + '</b></div>' +
+            '<div class="order-want">要 <b>' + o.qty + '</b> 条 <b>' + label + '</b>' +
+              (o.morph ? '<span class="order-tag">变种</span>' : '') + (o.sex ? '<span class="order-tag">母鱼</span>' : '') + '</div>' +
             '<div class="order-bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
             '<div class="order-meta"><span>剩 ' + fmtSec(left) + ' · 缸里 ' + have + '/' + o.qty + '</span>' +
             '<span class="reward">◈ ' + o.reward + '</span></div>' +
@@ -69,45 +74,52 @@
       if (f.stage < C().BREED_MIN_STAGE) return;
       (bySp[f.sp] = bySp[f.sp] || []).push(f);
     });
-    let html = '<p class="drawer-tip">两条<b>同种成鱼</b>可以繁殖。小鱼会继承父母的体色和体型，偶尔突变得更稀有。繁殖消耗 ' +
+    let html = '<p class="drawer-tip">需要<b>一公一母</b>两条同种成鱼，水质 ≥ ' + C().BREED_WATER_MIN + '、两条鱼都吃饱（饱食 ≥ ' + C().BREED_HUNGER_MIN + '）。小鱼会继承体色/体型，偶尔突变成白化、珠光或长鳍。繁殖消耗 ' +
       C().BREED_COST + ' 金币，产卵后 ' + Math.round(C().BREED_TIME_MS / 1000) + ' 秒孵化。</p>';
 
     const species = Object.keys(bySp).map(Number).sort();
     const ready = species.filter(id => bySp[id].length >= 2);
     if (!ready.length) {
-      html += '<p class="empty-tip">还没有两条同种的成鱼。先把鱼养大（饱食 &gt; 55、水质 &gt; 45），或者去商店再买几条。</p>';
+      html += '<p class="empty-tip">还没有两条同种的成鱼。先把鱼养大（饱食 ≥ 50、水质 ≥ 55），或者去商店再买几条。</p>';
     }
     ready.forEach(id => {
       const sp = AQ.getSpecies(id);
       const list = bySp[id].slice().sort((a, b) => (a.lastBredAt || 0) - (b.lastBredAt || 0));
-      const a = list[0], b = list[1];
+      const male = list.find(f => f.sex === 'm');
+      const female = list.find(f => f.sex === 'f');
+      const a = male || list[0];
+      const b = female || list[1] || list[0];
       const chk = AQ.Sim.canBreed(s, a.uid, b.uid, now);
+      const inbred = AQ.Sim.related ? AQ.Sim.related(a, b) : false;
       html += '<div class="breed-card' + (chk.ok ? ' ready' : '') + '">' +
         '<img class="breed-img" src="assets/species/' + sp.file + '" alt="">' +
         '<div class="breed-main">' +
           '<div class="breed-name">' + sp.name + ' <span class="owned">' + list.length + ' 条成鱼</span></div>' +
           '<div class="breed-sub">' +
-            esc(AQ.Sim.displayName(a)) + ' ' + geneChips(a) +
+            esc(AQ.Sim.displayName(a)) + ' <b>' + (a.sex === 'f' ? '♀' : '♂') + '</b> ' + geneChips(a) +
           '</div>' +
           '<div class="breed-sub">' +
-            esc(AQ.Sim.displayName(b)) + ' ' + geneChips(b) +
+            esc(AQ.Sim.displayName(b)) + ' <b>' + (b.sex === 'f' ? '♀' : '♂') + '</b> ' + geneChips(b) +
           '</div>' +
+          (inbred ? '<div class="breed-warn">近亲：20% 不受精，变异率 +8%，后代体质 -15%</div>' : '') +
           (chk.ok ? '' : '<div class="breed-no">' + esc(chk.reason) + '</div>') +
         '</div>' +
         '<button class="btn" data-breed="' + id + '"' + (chk.ok ? '' : ' disabled') + '>繁殖</button>' +
       '</div>';
     });
 
+
     if (s.eggs.length) {
       html += '<h3 class="panel-h">孵化中</h3><div class="egg-list">';
       s.eggs.forEach(e => {
         const sp = AQ.getSpecies(e.sp);
         const left = (e.hatchAt - now) / 1000;
-        html += '<div class="egg-row">' +
+        const paused = s.water < C().EGG_PAUSE_WATER;
+        html += '<div class="egg-row' + (paused ? ' paused' : '') + '">' +
           '<span class="egg-dot"></span>' +
-          '<span class="egg-name">' + sp.name + '的卵</span>' +
+          '<span class="egg-name">' + AQ.morphName(sp, e.morph || 0) + '的卵' + (e.inbred ? ' · 近亲' : '') + '</span>' +
           '<span class="egg-gene">' + geneChips({ genes: e.genes }) + '</span>' +
-          '<span class="egg-left">' + fmtSec(left) + '</span></div>';
+          '<span class="egg-left">' + (paused ? '水质不足 · 暂停' : fmtSec(left)) + '</span></div>';
       });
       html += '</div>';
     }

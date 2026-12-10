@@ -13,7 +13,7 @@
   var touch = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0 ||
     (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   if (touch) d.className += ' is-touch';
-  d.setAttribute('data-build', 'm5');
+  d.setAttribute('data-build', 'm7');
   function vh() {
     var vv = window.visualViewport;
     var h = (vv && vv.height) || window.innerHeight || 0;
@@ -44,6 +44,7 @@
         <span class="ico">◈</span><b id="coinVal">0</b>
         <span class="rate" id="incRate">+0/分</span>
       </div>
+      <div class="pill lvl" title="水族等级"><span class="ico">★</span><b id="lvlVal">1</b></div>
       <div class="pill water" title="水质">
         <span class="ico">💧</span>
         <div class="bar"><i id="waterBar"></i></div>

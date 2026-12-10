@@ -1,7 +1,7 @@
 /* YOUR AQUARIUM 手机版 Service Worker
  * 更新时把 VERSION 加一，安卓端下一次打开就会换新缓存。
  */
-const VERSION = 'aq-mobile-v6';
+const VERSION = 'aq-mobile-v7';
 
 const CORE = [
   './',

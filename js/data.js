@@ -7,8 +7,8 @@
   const AQ = global.AQ || (global.AQ = {});
 
   AQ.CONFIG = {
-    SAVE_KEY: 'your-aquarium-v2',
-    SAVE_VERSION: 3,
+    SAVE_KEY: 'your-aquarium-v3',
+    SAVE_VERSION: 4,
 
     // ---- 时间 ----
     TICK_MS: 30000,              // 离线结算的步长（在线按秒结算）
@@ -27,6 +27,7 @@
     WATER_DECAY_PER_FISH: 0.004, // 每秒每条鱼造成的水质下降
     GROWTH_RATE: 0.07,           // 吃饱+水质好时每秒的成长 → 约 24 分钟成年
     ESCAPE_SECONDS: 1800,        // 饱食度 0 连续 30 分钟 → 逃走
+    POOP_SECONDS: 480,           // 吃饱的鱼约 8 分钟消化一份粮 → 拉一颗
     STARVE_WARN: 30,
     ROT_MS: 25000,
     DIRT_WATER: 1.2,
@@ -222,3 +223,126 @@
     return '标准';
   };
 })(window);
+
+  /* ================================================================ 成长 / 解锁 / 经济 */
+  AQ.LEVELS = [0, 30, 90, 180, 320, 520, 780, 1100];
+  AQ.LEVEL_TITLES = ['新手缸', '养鱼人', '水族爱好者', '造景师', '繁殖家', '收藏家', '水族大师', '传奇鱼房'];
+
+  AQ.CONFIG.HUNGER_DECAY = 0.085;        // 100 点约 20 分钟
+  AQ.CONFIG.DIRT_WATER = 0.9;            // 清一颗粪便回的水质
+  AQ.CONFIG.ORDER_TTL_MS = AQ.CONFIG.DAY_CYCLE_MS;  // 订单一天一换（游戏一天 24 分钟）
+  AQ.CONFIG.ORDER_REFRESH_MS = 60000;
+  AQ.CONFIG.WATER_DIRT_RATE = 0.012;     // 每颗粪便每秒造成的水质下降
+  AQ.CONFIG.WATER_FISH_RATE = 0.003;     // 每条鱼每秒造成的水质下降
+  AQ.CONFIG.WATER_MAX_DECAY = 0.45;      // 每秒最多掉这么多，防止满缸瞬秒
+  AQ.CONFIG.BITE_RATIO = 1.7;            // 体长比超过这个才欺负
+  AQ.CONFIG.BITE_STRESS = 7;             // 被咬一次掉的心情
+  AQ.CONFIG.POTION_MS = 10 * 60 * 1000;  // 加速药剂 10 分钟
+  AQ.CONFIG.POTION_SPEED = 1.7;
+
+  // 鱼粮下调：喂一次不会直接喂饱
+  if (AQ.FOODS) {
+    AQ.FOODS[0].hunger = 10;
+    AQ.FOODS[1].hunger = 18;
+    AQ.FOODS[2].hunger = 30;
+  }
+
+  /* 鱼：tier=解锁等级，aggr=攻击性，价格按“产出 + 体长”重算 */
+  const SP_TIER = { 1: 1, 8: 1, 2: 2, 4: 3, 3: 3, 6: 4, 5: 4, 9: 5, 7: 6 };
+  const SP_AGGR = { 1: 0.05, 8: 0.10, 2: 0.05, 4: 0.05, 3: 0.10, 6: 0.05, 5: 0.45, 9: 0.20, 7: 0.75 };
+  AQ.SPECIES.forEach(sp => {
+    sp.tier = SP_TIER[sp.id] || 1;
+    sp.aggr = SP_AGGR[sp.id] || 0;
+    sp.price = Math.max(20, Math.round(sp.coin * 300 * (1 + sp.cm / 120) / 5) * 5);
+  });
+
+  /* 水草：tier 按观赏价值分级 */
+  const PL_TIER = { plant2: 1, plant4: 1, plant3: 1, plant1: 2, plant8: 2, plant6: 3, plant5: 3, plant7: 4, plant9: 5, plant10: 6 };
+  AQ.PLANTS.forEach(p => {
+    p.tier = PL_TIER[p.id] || 1;
+    p.price = Math.round((18 + p.tier * 10 + p.mood * 12) / 5) * 5;
+  });
+
+  /* 道具：喂食器 / 过滤器 / 加速药剂 */
+  AQ.ITEMS.push({
+    id: 'filter', kind: 'equipment', name: '过滤器',
+    desc: '降低水质下降速度，离线也工作。',
+    levels: [
+      { price: 260,  reduce: 0.20, label: 'Lv1 · 水质下降 -20%' },
+      { price: 620,  reduce: 0.35, label: 'Lv2 · 水质下降 -35%' },
+      { price: 1200, reduce: 0.50, label: 'Lv3 · 水质下降 -50%' }
+    ],
+    gates: [4, 6, 8]
+  });
+  AQ.ITEMS.push({
+    id: 'potion', kind: 'consumable', name: '加速药剂',
+    desc: '给小鱼用，10 分钟内游速 +70%，大鱼追不上，混养更安全。',
+    price: 320, tier: 6
+  });
+  if (AQ.ITEMS[0] && AQ.ITEMS[0].id === 'feeder') AQ.ITEMS[0].gates = [3, 5, 7];
+
+  /* ================================================================ 变种 */
+  AQ.MORPHS = [
+    { key: 'normal',  name: '普通', suffix: '' },
+    { key: 'albino',  name: '白化', suffix: '-albino' },
+    { key: 'pearl',   name: '珠光', suffix: '-pearl' },
+    { key: 'longfin', name: '长鳍', suffix: '-longfin' }
+  ];
+  AQ.morphOf = function (m) { return AQ.MORPHS[m] || AQ.MORPHS[0]; };
+  AQ.morphFile = function (sp, m) {
+    const mo = AQ.morphOf(m);
+    if (mo.key === 'normal') return sp.file;
+    return sp.file.replace('.webp', '') + mo.suffix + '.webp';
+  };
+  AQ.morphName = function (sp, m) {
+    const mo = AQ.morphOf(m);
+    return mo.key === 'normal' ? sp.name : mo.name + sp.name;
+  };
+  AQ.TITLES = [
+    { id: 'first',   name: '初次变异',   desc: '第一次繁殖出变种' },
+    { id: 'albino9', name: '白化收藏家', desc: '集齐 9 种白化' },
+    { id: 'pearl9',  name: '珠光收藏家', desc: '集齐 9 种珠光' },
+    { id: 'longfin9',name: '长鳍大师',   desc: '集齐 9 种长鳍' },
+    { id: 'half',    name: '变异收集者', desc: '收集 15 种变种' },
+    { id: 'all',     name: '变异大师',   desc: '集齐全部 27 种变种' }
+  ];
+
+  /* ================================================================ 变种 */
+  AQ.MORPHS = [
+    { key: 'normal',  name: '普通', suffix: '' },
+    { key: 'albino',  name: '白化', suffix: '-albino' },
+    { key: 'pearl',   name: '珠光', suffix: '-pearl' },
+    { key: 'longfin', name: '长鳍', suffix: '-longfin' }
+  ];
+  AQ.morphOf = function (m) { return AQ.MORPHS[m] || AQ.MORPHS[0]; };
+  AQ.morphFile = function (sp, m) {
+    const mo = AQ.morphOf(m);
+    if (mo.key === 'normal') return sp.file;
+    return sp.file.replace('.webp', '') + mo.suffix + '.webp';
+  };
+  AQ.morphName = function (sp, m) {
+    const mo = AQ.morphOf(m);
+    return mo.key === 'normal' ? sp.name : mo.name + sp.name;
+  };
+  AQ.TITLES = [
+    { id: 'first',   name: '初次变异',   desc: '第一次繁殖出变种' },
+    { id: 'albino9', name: '白化收藏家', desc: '集齐 9 种白化' },
+    { id: 'pearl9',  name: '珠光收藏家', desc: '集齐 9 种珠光' },
+    { id: 'longfin9',name: '长鳍大师',   desc: '集齐 9 种长鳍' },
+    { id: 'half',    name: '变异收集者', desc: '收集 15 种变种' },
+    { id: 'all',     name: '变异大师',   desc: '集齐全部 27 种变种' }
+  ];
+
+  /* ================================================================ 公母 / 孵化 / 近亲 */
+  AQ.CONFIG.FEMALE_RATE = 0.35;
+  AQ.CONFIG.MALE_PITY = 4;              // 连续 4 条公鱼后必出母鱼
+  AQ.CONFIG.BREED_WATER_MIN = 55;
+  AQ.CONFIG.BREED_HUNGER_MIN = 50;
+  AQ.CONFIG.INBREED_FAIL = 0.20;        // 近亲 20% 不受精
+  AQ.CONFIG.INBREED_MORPH_BONUS = 0.08; // 近亲变异率 +8%
+  AQ.CONFIG.WEAK_BODY = 0.85;           // 近亲后代体质 -15%
+  AQ.CONFIG.EGG_PAUSE_WATER = 40;       // 水质低于此值孵化暂停
+  AQ.CONFIG.EGG_BAD_WATER = 30;
+  AQ.CONFIG.EGG_BAD_SECONDS = 60;
+  AQ.CONFIG.EGG_BAD_CHANCE = 0.15;
+
