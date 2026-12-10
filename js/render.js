@@ -596,6 +596,21 @@
 
   R.resizeBg = function () {
     if (!BG.ok || !BG.canvas) return;
+    let seed = 20261210;
+    const rnd = function () {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    BG.pebbles = [];
+    for (let i = 0; i < 46; i++) {
+      BG.pebbles.push({
+        x: rnd(), y: rnd() * rnd(),
+        r: 0.002 + rnd() * 0.005,
+        a: 0.08 + rnd() * 0.18,
+        rot: rnd() * 3.14,
+        warm: rnd() > 0.45
+      });
+    }
     const k = 0.55;                       // 低分辨率渲染再放大，自带柔化
     const w = Math.max(2, Math.round(R.W * k));
     const h = Math.max(2, Math.round(R.H * k));
@@ -707,6 +722,46 @@
     ctx.fillRect(0, 0, W, H * 0.075);
 
     // 6) 底部压暗
+    // 6) 程序化底砂：起伏沙面 + 碎石，替代 CSS 的褐色横带
+    const sandTop = H * 0.878;
+    ctx.beginPath();
+    ctx.moveTo(0, H);
+    for (let x = 0; x <= W + 4; x += Math.max(6, W / 140)) {
+      const yy = sandTop
+        + Math.sin(x * 0.0085 + 1.2) * H * 0.016
+        + Math.sin(x * 0.021 + 4.1) * H * 0.006
+        + Math.sin(x * 0.003 + 0.4) * H * 0.010;
+      ctx.lineTo(x, yy);
+    }
+    ctx.lineTo(W, H);
+    ctx.closePath();
+    const sg = ctx.createLinearGradient(0, sandTop - H * 0.03, 0, H);
+    sg.addColorStop(0, 'rgba(76,72,52,.55)');
+    sg.addColorStop(0.18, 'rgba(44,44,32,.9)');
+    sg.addColorStop(0.55, 'rgba(18,22,20,.96)');
+    sg.addColorStop(1, 'rgba(6,10,10,1)');
+    ctx.fillStyle = sg;
+    ctx.fill();
+
+    if (BG.pebbles) {
+      for (let i = 0; i < BG.pebbles.length; i++) {
+        const p = BG.pebbles[i];
+        const px = p.x * W;
+        const py = sandTop + p.y * H * 0.075;
+        const rr = Math.max(1, p.r * H);
+        ctx.fillStyle = 'rgba(' + (p.warm ? '132,118,86' : '96,104,96') + ',' + p.a.toFixed(3) + ')';
+        ctx.beginPath();
+        ctx.ellipse(px, py, rr * 1.6, rr, p.rot, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    const haze = ctx.createLinearGradient(0, sandTop - H * 0.12, 0, sandTop + H * 0.04);
+    haze.addColorStop(0, 'rgba(0,0,0,0)');
+    haze.addColorStop(1, hexA(pal.bottom, 0.55));
+    ctx.fillStyle = haze;
+    ctx.fillRect(0, sandTop - H * 0.12, W, H * 0.16);
+
     const bot = ctx.createLinearGradient(0, H * 0.62, 0, H);
     bot.addColorStop(0, 'rgba(0,0,0,0)');
     bot.addColorStop(1, 'rgba(0,0,0,.45)');

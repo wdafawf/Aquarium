@@ -1443,3 +1443,6 @@ html.is-touch .plant img { filter: none !important; }
 .mini-btn { padding: 3px 10px; border-radius: 8px; font-size: 11px; color: var(--muted); border: 1px solid rgba(126,205,240,.25); background: rgba(10,30,42,.6); }
 .fc-acts2 { margin-top: 6px; }
 @media (max-width: 760px) { .col-grid-morph { grid-template-columns: repeat(2, 1fr); } }
+
+/* 底砂已画进 #bg canvas，隐藏 CSS 色带 */
+.substrate { display: none !important; }
