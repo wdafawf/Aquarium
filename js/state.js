@@ -242,6 +242,8 @@
   }
 
   function isOld(s, f, now) {
+    // 幼鱼不参与“老鱼”判定：避免出现“幼鱼 · 老鱼”的矛盾状态
+    if (!f || f.stage < 1) return false;
     return ageOf(s, f, now) >= lifeOf(f) * C().OLD_AGE_RATE;
   }
 
