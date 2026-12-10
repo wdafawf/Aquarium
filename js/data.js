@@ -48,7 +48,7 @@
     BREED_MIN_STAGE: 1,          // 成鱼才能繁殖
     BREED_COST: 30,              // 一次繁殖的耗材
     BREED_TIME_MS: 90000,        // 产卵 → 孵化 90 秒
-    BREED_COOLDOWN_MS: 180000,   // 每条鱼繁殖后的冷却
+    BREED_COOLDOWN_MS: 300000,   // 每条鱼繁殖后的冷却
     MAX_EGGS: 3,
 
     // ---- 订单 ----

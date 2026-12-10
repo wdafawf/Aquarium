@@ -1451,3 +1451,20 @@ html.is-touch .plant img { filter: none !important; }
 html.is-touch .caustics,
 html.is-touch .water-tint,
 html.is-touch .surface-glow { animation: none !important; }
+
+/* 繁殖：手动选鱼 */
+.breed-picker { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 8px 0 12px; }
+.breed-col { min-width: 0; }
+.breed-col h4 { margin: 0 0 6px; font-size: 12px; color: var(--muted); letter-spacing: 2px; }
+.breed-pick { display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 6px; padding: 5px 7px; border-radius: 9px; border: 1px solid rgba(126,205,240,.16); background: rgba(10,30,42,.55); color: var(--ink); text-align: left; }
+.breed-pick img { width: 42px; height: 30px; object-fit: contain; flex: 0 0 auto; }
+.breed-pick span { font-size: 11.5px; color: var(--ink); }
+.breed-pick em { display: block; font-style: normal; font-size: 9.5px; color: var(--dim); }
+.breed-pick.on { border-color: rgba(255,207,107,.65); background: rgba(255,207,107,.1); }
+.breed-result { border-top: 1px dashed rgba(126,205,240,.18); padding-top: 10px; margin-top: 4px; }
+.breed-pair { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink); flex-wrap: wrap; }
+.breed-pair img { width: 46px; height: 32px; object-fit: contain; }
+.breed-pair b { color: var(--gold); }
+.breed-pair span { color: var(--dim); }
+.breed-price { font-size: 11px; color: var(--dim); margin-top: 6px; }
+@media (max-width: 700px) { .breed-picker { grid-template-columns: 1fr; } }

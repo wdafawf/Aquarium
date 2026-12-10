@@ -69,51 +69,72 @@
   UI.breedHtml = function () {
     const s = UI.state;
     const now = Date.now();
-    const bySp = {};
-    s.fish.forEach(f => {
-      if (f.stage < C().BREED_MIN_STAGE) return;
-      (bySp[f.sp] = bySp[f.sp] || []).push(f);
-    });
-    let html = '<p class="drawer-tip">需要<b>一公一母</b>两条同种成鱼，水质 ≥ ' + C().BREED_WATER_MIN + '、两条鱼都吃饱（饱食 ≥ ' + C().BREED_HUNGER_MIN + '）。小鱼会继承体色/体型，偶尔突变成白化、珠光或长鳍。繁殖消耗 ' +
-      C().BREED_COST + ' 金币，产卵后 ' + Math.round(C().BREED_TIME_MS / 1000) + ' 秒孵化。</p>';
+    const sel = UI.breedSel = UI.breedSel || {};
+    let male = s.fish.find(f => f.uid === sel.male && f.stage >= 1 && f.sex === 'm') || null;
+    let female = s.fish.find(f => f.uid === sel.female && f.stage >= 1 && f.sex === 'f') || null;
+    if (!male) sel.male = null;
+    if (!female) sel.female = null;
 
-    const species = Object.keys(bySp).map(Number).sort();
-    const ready = species.filter(id => bySp[id].length >= 2);
-    if (!ready.length) {
-      html += '<p class="empty-tip">还没有两条同种的成鱼。先把鱼养大（饱食 ≥ 50、水质 ≥ 55），或者去商店再买几条。</p>';
+    const cooldown = (f) => {
+      const left = (f.lastBredAt || 0) + C().BREED_COOLDOWN_MS - now;
+      if (left <= 0) return '就绪';
+      return '恢复 ' + Math.ceil(left / 1000) + 's';
+    };
+    const card = (f, sex) => {
+      const sp = AQ.getSpecies(f.sp);
+      const on = sel[sex] === f.uid;
+      return '<button class="breed-pick' + (on ? ' on' : '') + '" data-breed-select="' + f.uid + '">' +
+        '<img src="assets/species/' + AQ.morphFile(sp, f.morph || 0) + '" alt="">' +
+        '<span>' + esc(AQ.Sim.displayName(f)) + '</span>' +
+        '<em>' + sp.name + ' · 饱食 ' + Math.round(f.hunger) + ' · ' + cooldown(f) + '</em>' +
+      '</button>';
+    };
+
+    const males = s.fish.filter(f => f.stage >= 1 && f.sex === 'm' && (!female || f.sp === female.sp));
+    const females = s.fish.filter(f => f.stage >= 1 && f.sex === 'f' && (!male || f.sp === male.sp));
+
+    let html = '<p class="drawer-tip">手动选择<b>一公一母</b>（只列成鱼）。水质 ≥ ' + C().BREED_WATER_MIN +
+      '、两条饱食 ≥ ' + C().BREED_HUNGER_MIN + '；每次繁殖后冷却 ' + Math.round(C().BREED_COOLDOWN_MS / 60000) + ' 分钟。</p>';
+
+    if (!s.fish.some(f => f.stage >= 1)) {
+      html += '<p class="empty-tip">还没有成鱼。先把鱼养大（饱食 ≥ 50、水质 ≥ 55）。</p>';
+    } else {
+      html += '<div class="breed-picker">' +
+        '<div class="breed-col"><h4>公鱼</h4>' +
+          (males.length ? males.map(f => card(f, 'male')).join('') : '<div class="fam-empty">没有可选的公鱼</div>') +
+        '</div>' +
+        '<div class="breed-col"><h4>母鱼</h4>' +
+          (females.length ? females.map(f => card(f, 'female')).join('') : '<div class="fam-empty">没有可选的母鱼</div>') +
+        '</div>' +
+      '</div>';
     }
-    ready.forEach(id => {
-      const sp = AQ.getSpecies(id);
-      const list = bySp[id].slice().sort((a, b) => (a.lastBredAt || 0) - (b.lastBredAt || 0));
-      const male = list.find(f => f.sex === 'm');
-      const female = list.find(f => f.sex === 'f');
-      const a = male || list[0];
-      const b = female || list[1] || list[0];
-      const chk = AQ.Sim.canBreed(s, a.uid, b.uid, now);
-      const inbred = AQ.Sim.related ? AQ.Sim.related(a, b) : false;
-      const oldParents = !!(AQ.Sim.isOld && (AQ.Sim.isOld(s, a, now) || AQ.Sim.isOld(s, b, now)));
-      const failChance = AQ.Sim.breedFailChance ? AQ.Sim.breedFailChance(s, a, b, now) : (inbred ? 0.2 : 0);
+
+    if (male && female) {
+      const chk = AQ.Sim.canBreed(s, male.uid, female.uid, now);
+      const inbred = AQ.Sim.related ? AQ.Sim.related(male, female) : false;
+      const oldParents = !!(AQ.Sim.isOld && (AQ.Sim.isOld(s, male, now) || AQ.Sim.isOld(s, female, now)));
+      const failChance = AQ.Sim.breedFailChance ? AQ.Sim.breedFailChance(s, male, female, now) : (inbred ? 0.2 : 0);
       const warns = [];
       if (inbred) warns.push('近亲：变异率 +8%，后代体质 -15%');
       if (oldParents) warns.push('老鱼：可以繁殖，但成功率降低');
       if (inbred || oldParents) warns.push('本次成功率约 ' + Math.round((1 - failChance) * 100) + '%');
-      html += '<div class="breed-card' + (chk.ok ? ' ready' : '') + '">' +
-        '<img class="breed-img" src="assets/species/' + sp.file + '" alt="">' +
-        '<div class="breed-main">' +
-          '<div class="breed-name">' + sp.name + ' <span class="owned">' + list.length + ' 条成鱼</span></div>' +
-          '<div class="breed-sub">' +
-            esc(AQ.Sim.displayName(a)) + ' <b>' + (a.sex === 'f' ? '♀' : '♂') + '</b> ' + geneChips(a) +
-          '</div>' +
-          '<div class="breed-sub">' +
-            esc(AQ.Sim.displayName(b)) + ' <b>' + (b.sex === 'f' ? '♀' : '♂') + '</b> ' + geneChips(b) +
-          '</div>' +
-          (warns.length ? '<div class="breed-warn">' + warns.join('；') + '</div>' : '') +
-          (chk.ok ? '' : '<div class="breed-no">' + esc(chk.reason) + '</div>') +
-        '</div>' +
-        '<button class="btn" data-breed="' + id + '"' + (chk.ok ? '' : ' disabled') + '>繁殖</button>' +
-      '</div>';
-    });
 
+      html += '<div class="breed-result">' +
+        '<div class="breed-pair">' +
+          '<img src="assets/species/' + AQ.morphFile(AQ.getSpecies(male.sp), male.morph || 0) + '" alt="">' +
+          '<b>♂</b> ' + esc(AQ.Sim.displayName(male)) +
+          ' <span>+</span> ' +
+          '<img src="assets/species/' + AQ.morphFile(AQ.getSpecies(female.sp), female.morph || 0) + '" alt="">' +
+          '<b>♀</b> ' + esc(AQ.Sim.displayName(female)) +
+        '</div>' +
+        (warns.length ? '<div class="breed-warn">' + warns.join('；') + '</div>' : '') +
+        (chk.ok ? '' : '<div class="breed-no">' + esc(chk.reason) + '</div>') +
+        '<button class="btn primary" data-breed-pair="1"' + (chk.ok ? '' : ' disabled') + '>开始繁殖</button>' +
+        '<div class="breed-price">消耗 ' + C().BREED_COST + ' 金币，产卵后 ' + Math.round(C().BREED_TIME_MS / 1000) + ' 秒孵化</div>' +
+      '</div>';
+    } else {
+      html += '<div class="breed-result"><div class="breed-no">请先在上方各选一条公鱼和母鱼</div></div>';
+    }
 
     if (s.eggs.length) {
       html += '<h3 class="panel-h">孵化中</h3><div class="egg-list">';
@@ -153,6 +174,7 @@
   }
 
   UI.openBreed = function () {
+    UI.breedSel = {};
     UI.openModal('繁殖', UI.breedHtml());
     UI.openPanel = 'breed';
   };

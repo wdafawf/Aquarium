@@ -739,6 +739,22 @@
     AQ.UI.render(); save();
   };
 
+  actions.onBreedPair = function () {
+    const sel = AQ.UI.breedSel || {};
+    const a = state.fish.find(f => f.uid === sel.male);
+    const b = state.fish.find(f => f.uid === sel.female);
+    if (!a || !b) { AQ.Audio.play('error'); AQ.UI.toast('先各选一条公鱼和母鱼', 'warn'); return; }
+    const now = Date.now();
+    const r = AQ.Sim.breed(state, a.uid, b.uid, now);
+    if (!r.ok) { AQ.Audio.play('error'); AQ.UI.toast(r.reason, 'warn'); return; }
+    AQ.Audio.play('breed');
+    giveXp(20);
+    AQ.UI.toast('产下了一枚卵' + (r.egg.inbred ? '（近亲，后代体质会弱一些）' : '') + '，' + Math.round((r.egg.hatchAt - now) / 1000) + ' 秒后孵化', 'ok');
+    AQ.UI.breedSel = {};
+    AQ.Render.syncEggs();
+    AQ.UI.render(); AQ.UI.refreshPanel(); save();
+  };
+
   actions.onRename = function (uid, name) {
     const r = AQ.Sim.rename(state, uid, name);
     if (!r.ok) return;
@@ -1225,6 +1241,19 @@
 
       const orderBtn = e.target.closest ? e.target.closest('[data-order]') : null;
       if (orderBtn) { actions.onOrder(orderBtn.dataset.order); return; }
+
+      const breedPick = e.target.closest ? e.target.closest('[data-breed-select]') : null;
+      if (breedPick) {
+        const f = state.fish.find(x => x.uid === breedPick.dataset.breedSelect);
+        if (f) {
+          AQ.UI.breedSel = AQ.UI.breedSel || {};
+          AQ.UI.breedSel[f.sex === 'f' ? 'female' : 'male'] = f.uid;
+          AQ.UI.refreshPanel();
+        }
+        return;
+      }
+      const breedPair = e.target.closest ? e.target.closest('[data-breed-pair]') : null;
+      if (breedPair) { actions.onBreedPair(); return; }
 
       const breedBtn = e.target.closest ? e.target.closest('[data-breed]') : null;
       if (breedBtn) { actions.onBreed(breedBtn.dataset.breed); return; }
