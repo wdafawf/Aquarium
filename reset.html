@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+<title>清理旧缓存 · 鱼缸</title>
+<style>
+  html,body{margin:0;height:100%;background:#04121a;color:#dff4ff;font:14px/1.7 system-ui,-apple-system,"Segoe UI",sans-serif}
+  .wrap{max-width:420px;margin:0 auto;padding:48px 22px;text-align:center}
+  h1{font-size:18px;font-weight:600;letter-spacing:.08em;margin:0 0 14px}
+  p{color:#8fb6c8;margin:0 0 10px}
+  #state{color:#ffcf6b}
+  a{color:#7ecdf0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>正在清理旧缓存</h1>
+  <p id="state">注销旧 Service Worker、删除缓存…</p>
+  <p>完成后会自动回到鱼缸。若 10 秒内没有跳转，请手动打开 <a id="go" href="./index.html?fresh=1">index.html?fresh=1</a>。</p>
+</div>
+<script>
+(async function () {
+  var state = document.getElementById('state');
+  var go = function () {
+    location.replace('./index.html?fresh=' + Date.now());
+  };
+  try {
+    if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+      var regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(function (r) { return r.unregister(); }));
+      state.textContent = '已注销 ' + regs.length + ' 个 Service Worker，正在删缓存…';
+    }
+  } catch (e) { /* ignore */ }
+  try {
+    if (window.caches && caches.keys) {
+      var keys = await caches.keys();
+      await Promise.all(keys.map(function (k) { return caches.delete(k); }));
+      state.textContent = '已删除 ' + keys.length + ' 个缓存，正在重新打开…';
+    }
+  } catch (e) { /* ignore */ }
+  setTimeout(go, 300);
+  setTimeout(go, 5000);
+})();
+</script>
+</body>
+</html>

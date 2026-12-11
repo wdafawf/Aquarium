@@ -1,13 +1,14 @@
 /* YOUR AQUARIUM 手机版 Service Worker
  * 更新时把 VERSION 加一，安卓端下一次打开就会换新缓存。
  */
-const VERSION = 'aq-mobile-v15';
+const VERSION = 'aq-mobile-v17';
 
 const CORE = [
   './',
   './index.html',
   './style.css',
   './manifest.webmanifest',
+  './reset.html',
   './js/data.js',
   './js/state.js',
   './js/render.js',
@@ -49,9 +50,25 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys()
-      .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
-      .then(() => self.clients.claim())
+    caches.keys().then(keys => {
+      const hadOld = keys.some(k => k !== VERSION);
+      return Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))
+        .then(() => self.clients.claim())
+        .then(() => {
+          // 旧版本升级：把所有已打开/被旧 SW 控制的窗口强制导航到新页面
+          if (!hadOld) return null;
+          return self.clients.matchAll({ type: 'window' }).then(list =>
+            Promise.all(list.map(c => {
+              if (!c.navigate) return null;
+              try {
+                const u = new URL(c.url);
+                u.searchParams.set('swrefresh', Date.now());
+                return c.navigate(u.href).catch(() => null);
+              } catch (e) { return null; }
+            }))
+          );
+        });
+    })
   );
 });
 

@@ -2,9 +2,10 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="icon" href="icons/icon-192.png">
-<link rel="manifest" href="manifest.webmanifest?v=15">
+<link rel="manifest" href="manifest.webmanifest?v=17">
 <meta name="theme-color" content="#04121a">
 <script>
 /* 这段必须在 CSS 之前执行：不依赖 main.js，也能拿到手机布局 */
@@ -13,7 +14,7 @@
   var touch = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0 ||
     (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   if (touch) d.className += ' is-touch';
-  d.setAttribute('data-build', 'm15');
+  d.setAttribute('data-build', 'm17');
   function vh() {
     var vv = window.visualViewport;
     var h = (vv && vv.height) || window.innerHeight || 0;
@@ -27,12 +28,29 @@
   if (window.visualViewport) window.visualViewport.addEventListener('resize', vh);
 })();
 </script>
+<script>
+/* 每次换版本自动清一次 Cache Storage，避免新旧 JS/CSS 混用 */
+(function () {
+  var build = document.documentElement.getAttribute('data-build') || '?';
+  var key = 'aq-cache-build';
+  try {
+    if (localStorage.getItem(key) !== build) {
+      localStorage.setItem(key, build);
+      if (window.caches && caches.keys) {
+        caches.keys().then(function (keys) {
+          return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+        }).catch(function () {});
+      }
+    }
+  } catch (e) { /* 隐私模式忽略 */ }
+})();
+</script>
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <title>YOUR AQUARIUM · 鱼缸（手机版）</title>
-<link rel="stylesheet" href="style.css?v=15">
+<link rel="stylesheet" href="style.css?v=17">
 </head>
 <body>
 <div id="app">
@@ -166,13 +184,13 @@
 <div id="toasts"></div>
 <pre id="errorLog" style="display:none;position:fixed;left:0;top:0;z-index:999;color:#f66"></pre>
 
-<script src="js/data.js?v=15"></script>
-<script src="js/state.js?v=15"></script>
-<script src="js/render.js?v=15"></script>
-<script src="js/audio.js?v=15"></script>
-<script src="js/ui.js?v=15"></script>
-<script src="js/ui2.js?v=15"></script>
-<script src="js/main.js?v=15"></script>
+<script src="js/data.js?v=17"></script>
+<script src="js/state.js?v=17"></script>
+<script src="js/render.js?v=17"></script>
+<script src="js/audio.js?v=17"></script>
+<script src="js/ui.js?v=17"></script>
+<script src="js/ui2.js?v=17"></script>
+<script src="js/main.js?v=17"></script>
 <script>
 if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
   var hadController = !!navigator.serviceWorker.controller;
@@ -185,7 +203,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     location.reload();
   });
   window.addEventListener("load", function () {
-    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then(function (reg) {
+    navigator.serviceWorker.register("./sw.js?v=17", { updateViaCache: "none" }).then(function (reg) {
       if (reg.update) reg.update().catch(function () {});
     }).catch(function () {});
   });
@@ -204,7 +222,7 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
     function go() {
       if (done) return;
       done = true;
-      location.replace(location.pathname + "?fresh=" + Date.now());
+      location.replace(location.pathname + "?fresh=" + Date.now() + "&recovered=1");
     }
     var jobs = [];
     try {
@@ -247,6 +265,11 @@ if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
       }
       if (tries >= 30) {
         clearInterval(timer);
+        // 第一次发现不一致：自动清缓存并刷新，不打扰玩家
+        if (!/[?&]recovered=1/.test(location.search)) {
+          clearAndReload();
+          return;
+        }
         showMismatch();
       }
     }, 500);

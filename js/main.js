@@ -961,15 +961,15 @@
     window.addEventListener('error', e => {
       const box = document.getElementById('errorLog');
       if (box) box.textContent += 'ERR: ' + e.message + ' @ ' + (e.filename || '').split('/').pop() + ':' + e.lineno + '\n';
-      bootFail('脚本', e.error || e.message);
+      if (!window.__AQ) bootFail('脚本', e.error || e.message);
     });
     window.addEventListener('unhandledrejection', e => {
-      bootFail('异步', e.reason || 'Promise 异常');
+      if (!window.__AQ) bootFail('异步', e.reason || 'Promise 异常');
     });
     // 如果 3 秒后脚本还没跑完，直接把原因显示在屏幕上
-    setTimeout(function () {
-      if (!window.__AQ) bootFail('启动', new Error('脚本没有完成初始化（3 秒超时）'));
-    }, 3000);
+    const bootTimer = setTimeout(function () {
+      if (!window.__AQ) bootFail('启动', new Error('脚本没有完成初始化（15 秒超时）'));
+    }, 15000);
 
     try { state = load(); } catch (err) { bootFail('读档', err); state = AQ.Sim.createState(Date.now()); }
     if (/[?&]demo=1/.test(location.search)) {
@@ -1116,7 +1116,11 @@
 
     if (splash) {
       if (!isCoarse || standalone) splash.classList.add('off');
-      else if (!sessionStorage.getItem('aq-entered')) splash.classList.remove('off');
+      else {
+        let entered = false;
+        try { entered = !!sessionStorage.getItem('aq-entered'); } catch (e) { entered = false; }
+        if (!entered) splash.classList.remove('off');
+      }
     }
     syncOrientation();
 
@@ -1309,7 +1313,8 @@
     window.addEventListener('pagehide', save);
     setInterval(save, 5000);
 
-    window.__AQ = { state, save, tick, build: 'm15' };
+    clearTimeout(bootTimer);
+    window.__AQ = { state, save, tick, build: 'm17' };
 
     // ?diag=1：屏幕上显示设备 / 音频 / 布局诊断信息（排查真机问题用）
     if (/[?&]diag=1/.test(location.search)) {
