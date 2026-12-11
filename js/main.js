@@ -929,7 +929,10 @@
     return s;
   }
 
+  let bootFailed = false;
+
   function bootFail(where, err) {
+    bootFailed = true;
     try {
       const msg = String((err && (err.message || err)) || '未知错误');
       const box = document.getElementById('bootError');
@@ -961,10 +964,16 @@
     window.addEventListener('error', e => {
       const box = document.getElementById('errorLog');
       if (box) box.textContent += 'ERR: ' + e.message + ' @ ' + (e.filename || '').split('/').pop() + ':' + e.lineno + '\n';
-      if (!window.__AQ) bootFail('脚本', e.error || e.message);
+      // 只处理“本站脚本”的启动期错误；跨域注入脚本的 "Script error." 直接忽略
+      const fromOurs = !!(e.filename && /(?:\/Aquarium\/|aquarium-(?:mobile|v2)|\/js\/)/.test(e.filename));
+      if (!window.__AQ && fromOurs && String(e.message || '') !== 'Script error.') {
+        bootFail('脚本', e.error || e.message);
+      }
     });
     window.addEventListener('unhandledrejection', e => {
-      if (!window.__AQ) bootFail('异步', e.reason || 'Promise 异常');
+      const box = document.getElementById('errorLog');
+      if (box) box.textContent += 'REJECT: ' + String(e.reason || '') + '\n';
+      // Promise 失败不一定影响启动（音频/全屏/SW 都可能 reject），不再据此弹启动失败
     });
     // 如果 3 秒后脚本还没跑完，直接把原因显示在屏幕上
     const bootTimer = setTimeout(function () {
@@ -1314,7 +1323,11 @@
     setInterval(save, 5000);
 
     clearTimeout(bootTimer);
-    window.__AQ = { state, save, tick, build: 'm17' };
+    window.__AQ = { state, save, tick, build: 'm18' };
+    if (!bootFailed) {
+      const be = document.getElementById('bootError');
+      if (be) be.classList.remove('on');
+    }
 
     // ?diag=1：屏幕上显示设备 / 音频 / 布局诊断信息（排查真机问题用）
     if (/[?&]diag=1/.test(location.search)) {
