@@ -1309,7 +1309,7 @@
     window.addEventListener('pagehide', save);
     setInterval(save, 5000);
 
-    window.__AQ = { state, save, tick, build: 'm5' };
+    window.__AQ = { state, save, tick, build: 'm15' };
 
     // ?diag=1：屏幕上显示设备 / 音频 / 布局诊断信息（排查真机问题用）
     if (/[?&]diag=1/.test(location.search)) {

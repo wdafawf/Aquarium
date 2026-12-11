@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <link rel="icon" href="icons/icon-192.png">
-<link rel="manifest" href="manifest.webmanifest?v=5">
+<link rel="manifest" href="manifest.webmanifest?v=15">
 <meta name="theme-color" content="#04121a">
 <script>
 /* 这段必须在 CSS 之前执行：不依赖 main.js，也能拿到手机布局 */
@@ -13,7 +13,7 @@
   var touch = ('ontouchstart' in window) || (navigator.maxTouchPoints || 0) > 0 ||
     (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   if (touch) d.className += ' is-touch';
-  d.setAttribute('data-build', 'm14');
+  d.setAttribute('data-build', 'm15');
   function vh() {
     var vv = window.visualViewport;
     var h = (vv && vv.height) || window.innerHeight || 0;
@@ -32,7 +32,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <title>YOUR AQUARIUM · 鱼缸（手机版）</title>
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <div id="app">
@@ -166,33 +166,92 @@
 <div id="toasts"></div>
 <pre id="errorLog" style="display:none;position:fixed;left:0;top:0;z-index:999;color:#f66"></pre>
 
-<script src="js/data.js?v=5"></script>
-<script src="js/state.js?v=5"></script>
-<script src="js/render.js?v=5"></script>
-<script src="js/audio.js?v=5"></script>
-<script src="js/ui.js?v=5"></script>
-<script src="js/ui2.js?v=5"></script>
-<script src="js/main.js?v=5"></script>
+<script src="js/data.js?v=15"></script>
+<script src="js/state.js?v=15"></script>
+<script src="js/render.js?v=15"></script>
+<script src="js/audio.js?v=15"></script>
+<script src="js/ui.js?v=15"></script>
+<script src="js/ui2.js?v=15"></script>
+<script src="js/main.js?v=15"></script>
 <script>
 if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+  var hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange", function () {
+    if (!hadController) return;
+    try {
+      if (sessionStorage.getItem("aq-sw-swapped")) return;
+      sessionStorage.setItem("aq-sw-swapped", "1");
+    } catch (e) { /* ignore */ }
+    location.reload();
+  });
   window.addEventListener("load", function () {
-    navigator.serviceWorker.register("./sw.js").catch(function () {});
+    navigator.serviceWorker.register("./sw.js", { updateViaCache: "none" }).then(function (reg) {
+      if (reg.update) reg.update().catch(function () {});
+    }).catch(function () {});
   });
 }
 </script>
 <script>
-setTimeout(function () {
-  var ok = window.__AQ && window.__AQ.build === 'm5';
-  if (ok) return;
-  var box = document.getElementById('bootError');
-  if (box) {
-    box.classList.add('on');
-    box.textContent = '检测到旧缓存脚本（页面是 m5，脚本不是），点这里强制刷新';
-    box.onclick = function () { location.href = location.pathname + '?v=' + Date.now(); };
+(function () {
+  function pageBuild() {
+    return document.documentElement.getAttribute("data-build") || "?";
   }
-  var sp = document.getElementById('startSplash');
-  if (sp) sp.classList.add('off');
-}, 3500);
+  function scriptBuild() {
+    return (window.__AQ && window.__AQ.build) || "";
+  }
+  function clearAndReload() {
+    var done = false;
+    function go() {
+      if (done) return;
+      done = true;
+      location.replace(location.pathname + "?fresh=" + Date.now());
+    }
+    var jobs = [];
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+        jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+          return Promise.all(rs.map(function (r) { return r.unregister(); }));
+        }).catch(function () {}));
+      }
+    } catch (e) { /* ignore */ }
+    try {
+      if (window.caches && caches.keys) {
+        jobs.push(caches.keys().then(function (keys) {
+          return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+        }).catch(function () {}));
+      }
+    } catch (e) { /* ignore */ }
+    Promise.all(jobs).then(go).catch(go);
+    setTimeout(go, 1200);
+  }
+  function showMismatch() {
+    var box = document.getElementById("bootError");
+    if (!box) return;
+    box.classList.add("on");
+    box.textContent = "检测到脚本版本不一致：页面 " + pageBuild() + " / 脚本 " + (scriptBuild() || "未加载") +
+      "。点这里清除缓存并刷新";
+    box.onclick = clearAndReload;
+    var sp = document.getElementById("startSplash");
+    if (sp) sp.classList.add("off");
+  }
+  window.addEventListener("load", function () {
+    var tries = 0;
+    var timer = setInterval(function () {
+      tries++;
+      var pb = pageBuild(), sb = scriptBuild();
+      if (sb && sb === pb) {
+        clearInterval(timer);
+        var box = document.getElementById("bootError");
+        if (box) box.classList.remove("on");
+        return;
+      }
+      if (tries >= 30) {
+        clearInterval(timer);
+        showMismatch();
+      }
+    }, 500);
+  });
+})();
 </script>
-</body>
+</body></body>
 </html>

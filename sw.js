@@ -1,7 +1,7 @@
 /* YOUR AQUARIUM 手机版 Service Worker
  * 更新时把 VERSION 加一，安卓端下一次打开就会换新缓存。
  */
-const VERSION = 'aq-mobile-v14';
+const VERSION = 'aq-mobile-v15';
 
 const CORE = [
   './',
@@ -63,13 +63,18 @@ function put(req, res) {
   return res;
 }
 
+function isCodeRequest(req, url) {
+  return req.destination === 'script' || req.destination === 'style' ||
+    /\.(?:js|css)$/i.test(url.pathname);
+}
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return;
 
-  // 页面导航：网络优先（保证一更新就能拿到新版本），失败再回缓存
+  // 页面导航：网络优先
   if (req.mode === 'navigate') {
     event.respondWith(
       fetch(req).then(res => put(req, res)).catch(() =>
@@ -79,7 +84,17 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // 静态资源：缓存优先，后台补网
+  // JS / CSS：网络优先，保证更新后一定拿到新代码；断网才回缓存
+  if (isCodeRequest(req, url)) {
+    event.respondWith(
+      fetch(req).then(res => put(req, res)).catch(() =>
+        caches.match(req).then(hit => hit || caches.match('./index.html'))
+      )
+    );
+    return;
+  }
+
+  // 图片等静态资源：缓存优先
   event.respondWith(
     caches.match(req).then(hit => {
       if (hit) return hit;
