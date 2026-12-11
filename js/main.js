@@ -1323,7 +1323,7 @@
     setInterval(save, 5000);
 
     clearTimeout(bootTimer);
-    window.__AQ = { state, save, tick, build: 'm18' };
+    window.__AQ = { state, save, tick, build: 'm19' };
     if (!bootFailed) {
       const be = document.getElementById('bootError');
       if (be) be.classList.remove('on');

@@ -346,3 +346,12 @@
   AQ.CONFIG.EGG_BAD_SECONDS = 60;
   AQ.CONFIG.EGG_BAD_CHANCE = 0.15;
 
+  /* 成年后多久变老：3–5 个游戏日（1 游戏日 = 现实 24 分钟），长寿鱼更久 */
+  AQ.oldAfterAdult = function (f) {
+    const sp = AQ.getSpecies(f.sp);
+    const life = (sp && sp.life) || 3600;
+    const t = AQ.TRAITS[f.genes.trait] || AQ.TRAITS.none;
+    const weak = f.weak ? AQ.CONFIG.WEAK_BODY : 1;
+    const days = 3 + Math.max(0, Math.min(1, (life - 3000) / 2400)) * 2;
+    return days * 24 * 60 * 1000 * (t.life || 1) * weak;
+  };

@@ -237,6 +237,17 @@
     return ((sp && sp.life) || 3600) * (t.life || 1) * (f.weak ? C().WEAK_BODY : 1);
   }
 
+  if (!AQ.oldAfterAdult) {
+    AQ.oldAfterAdult = function (f) {
+      const sp = AQ.getSpecies(f.sp);
+      const life = (sp && sp.life) || 3600;
+      const t = AQ.TRAITS[f.genes.trait] || AQ.TRAITS.none;
+      const weak = f.weak ? AQ.CONFIG.WEAK_BODY : 1;
+      const days = 3 + Math.max(0, Math.min(1, (life - 3000) / 2400)) * 2;
+      return days * 24 * 60 * 1000 * (t.life || 1) * weak;
+    };
+  }
+
   function ageOf(s, f, now) {
     now = now === undefined ? Date.now() : now;
     return Math.max(0, (now - f.bornAt) / 1000);
